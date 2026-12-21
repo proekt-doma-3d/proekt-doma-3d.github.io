@@ -448,7 +448,7 @@ function trim(a,b,base,h,d,shade){
  let at=deep?540:th/2
  layer(a,b,base,h,at-d/2,at+d/2,shade)
 }
-function segment(a,b,h=H,base=0,color=col){if(b<=a)return;return layer(a,b,base,h,0,deep?580:th,color)}
+function segment(a,b,h=H,base=0,color=col){if(b<=a)return;return layer(a,b,base,h,0,deep?640:th,color)}
 
 
 
@@ -459,8 +459,16 @@ segment(prev,a)
 if(win){
 let base=900,cap=Math.min(H-130,2380),frame=0x363c41
 segment(a,b,base-36);segment(a,b,H-cap,cap)
-layer(a,b,base-36,36,0,500,0xe9dfce)
-layer(a,b,base-36,36,500,580,col)
+// Interior sill ends at the room face. Outer flashing falls away from the frame.
+layer(a,b,base-36,36,0,500,0xf6f0e5)
+layer(a,a+8,base,cap-base,0,500,0xe0d5c6)
+layer(b-8,b,base,cap-base,0,500,0xe0d5c6)
+layer(a,b,cap-8,8,0,500,0xd4c9ba)
+layer(a,b,base-36,36,500,640,col)
+const flashing=layer(a-8,b+8,base+6,6,579,680,0x535e66)
+if(vertical)flashing.rotation.z=dir*.09
+else flashing.rotation.x=-dir*.09
+layer(a-8,b+8,base-23,30,676,681,0x364148)
 
 
 
