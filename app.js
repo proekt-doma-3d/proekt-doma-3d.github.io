@@ -1,0 +1,667 @@
+import * as T from 'three'
+import {OrbitControls} from './examples/jsm/controls/OrbitControls.js'
+const $=s=>document.getElementById(s),can=document.querySelector('canvas'),r=new T.WebGLRenderer({canvas:can,antialias:true}),scene=new T.Scene,c=new T.PerspectiveCamera(65,1,40,70000),o=new OrbitControls(c,can)
+r.setPixelRatio(Math.min(2,devicePixelRatio));o.maxPolarAngle=1.56;o.minDistance=250;o.maxDistance=34000
+let mode=1,view=0,night=false,hidden=false,level=0,group,dirty=true,front,side,top,part=[],keys={},yaw=0,pitch=0
+const init={w:1600,s:0,d:480,b:300,angle:0,a:930,e:1810,t:550,u:350,p:1295,h:830,swap:false}
+let m={...init};
+const white=0xfaf9f4,stone=0xc9bbab,metal=0x9d784c
+const maps=new Map
+let outside=false, tone=0, sensitivity=.00086
+o.rotateSpeed=.43
+function silk(){
+ if(maps.has('silk'))return maps.get('silk')
+ const el=document.createElement('canvas');el.width=el.height=512
+ const ctx=el.getContext('2d'),im=ctx.createImageData(512,512)
+ let seed=217,rand=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296)
+ const fields=[4,8,16,32,64,128].map(n=>[n,Float32Array.from({length:n*n},rand)])
+ for(let y=0;y<512;y++)for(let x=0;x<512;x++){
+ let v=241+9*(rand()-.5)
+ for(let [n,a] of fields){
+ const u=x*n/512,w=y*n/512,i=u|0,j=w|0,s=u-i,t=w-j
+ const row=k=>a[k*n+i]*(1-s)+a[k*n+(i+1)%n]*s
+ v+=(row(j)*(1-t)+row((j+1)%n)*t-.5)*9}
+ im.data.set([v,v,v,255],4*(512*y+x))}
+ ctx.putImageData(im,0,0)
+ const t=new T.CanvasTexture(el);t.wrapS=t.wrapT=T.RepeatWrapping;t.colorSpace=T.SRGBColorSpace;t.anisotropy=4;maps.set('silk',t);return t
+}
+function facade(){
+ const slate=0x343e45,edge=0x252f35
+ box(-12500,-490,-11000,35000,120,35000,0x89977a)
+ box(-650,-370,-650,10500,70,11000,0xbfb8ab)
+ box(1810,-370,10000,4930,70,3600,0xbfb8ab)
+ box(-550,-300,-90,10350,300,9880,slate);box(1900,-300,9650,4800,300,3450,slate)
+ for(let y of [2820,5880]){
+ box(-610,y,-120,10460,160,9970,0xede4d6);box(1800,y,9710,4980,160,3450,0xede4d6)}
+ function beam(a,b,r,col){
+ const p=new T.Vector3(...a),q=new T.Vector3(...b),v=q.clone().sub(p),mid=p.lerp(q,.5)
+ let m=obj(new T.CylinderGeometry(r,r,v.length(),8),col,mid.x,mid.y,mid.z)
+ m.quaternion.setFromUnitVectors(new T.Vector3(0,1,0),v.normalize())}
+ function hip(x,z,w,d,y,h){
+ let a=[x,y,z],b=[x+w,y,z],c=[x+w,y,z+d],e=[x,y,z+d],u=[x+w*.28,y+h,z+d/2],v=[x+w*.72,y+h,z+d/2]
+ const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute([a,u,v,a,v,b,b,v,c,c,v,u,c,u,e,e,u,a].flat(),3));g.computeVertexNormals();obj(g,slate,0,0,0)
+ for(let [p,q] of [[a,b],[b,c],[c,e],[e,a],[u,v],[a,u],[b,v],[c,v],[e,u]])beam(p,q,64,edge)
+ for(let i=1;i<d/2;i+=420){
+ let f=i/(d/2)
+ for(let s of [0,1])beam([x+w*.28*f,y+h*f,z+(s?d-i:i)],[x+w*(1-.28*f),y+h*f,z+(s?d-i:i)],18,edge)}
+ }
+ hip(-870,-530,10980,10760,6060,2550);hip(1590,8220,5450,5250,6050,1310)
+ box(5700,2410,10400,2110,120,2220,slate)
+ for(let i=0;i<3;i++)box(6040,-300,10750,1640-i*280,100*(i+1),1480,0xcfc6b6)
+ box(7650,-300,10840,100,2710,100,edge)
+ box(7650,-300,12050,100,2710,100,edge)
+ for(let [x,z] of [[-2100,1800],[-2600,5300],[11000,2400],[12100,6300],[-1900,11400]]){
+ box(x,-370,z,150,1550,150,0x654e3a)
+ for(let i=0;i<3;i++)obj(new T.ConeGeometry(1150-i*180,2900,12),[0x32564a,0x426552,0x53755a][i],x,1650+i*820,z)}
+}
+
+function finish(kind){
+ if(maps.has(kind))return maps.get(kind)
+ let el=document.createElement('canvas');el.width=el.height=512
+ let g=el.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,512,512)
+ for(let i=0;i<3500;i++){
+ let x=Math.random()*512,y=Math.random()*512
+ g.fillStyle='rgba(62,43,29,'+Math.random()*.16+')'
+ g.fillRect(x,y,kind==='wood'?1:3,kind==='wood'?Math.random()*190:3)}
+ if(kind==='plank'){
+for(let i=0;i<24;i++)for(let j=-1;j<5;j++){
+let x=i*512/24,y=j*128+(i*49)%128
+g.fillStyle='rgba(104,62,29,'+(.03+Math.random()*.17)+')';g.fillRect(x,y,22,128)
+g.strokeStyle='#c9b498';g.lineWidth=.65;g.strokeRect(x,y,512/24,128)
+for(let k=0;k<14;k++){g.fillStyle='rgba(102,61,24,0.06)';g.fillRect(x+Math.random()*21,y,.6,125)}
+}}
+if(kind==='tile'){g.strokeStyle='#c2bcb3';g.lineWidth=2;for(let i=0;i<6;i++)for(let j=0;j<6;j++)g.strokeRect(i*86,j*86,86,86)}
+ let t=new T.CanvasTexture(el);t.colorSpace=T.SRGBColorSpace;maps.set(kind,t);return t
+}
+let shadeMap
+function contact(x,z,w,d,y){
+ if(!shadeMap){
+ const data=new Uint8Array(128*128*4).fill(255)
+ for(let i=0;i<16384;i++){
+ let u=Math.abs((i%128-63.5)/64),v=Math.abs(((i>>7)-63.5)/64)
+ data[4*i+3]=130*Math.min(1,5*(1-u))**2*Math.min(1,5*(1-v))**2
+ }
+ shadeMap=new T.DataTexture(data,128,128);shadeMap.magFilter=T.LinearFilter;shadeMap.needsUpdate=true
+ }
+ let m=new T.Mesh(new T.PlaneGeometry(w*1.25,d*1.25),new T.MeshBasicMaterial({map:shadeMap,color:0x372319,transparent:true,depthWrite:false,side:T.DoubleSide}))
+ m.rotation.x=-Math.PI/2;m.position.set(x+w/2,y+level,z+d/2);group.add(m)
+}
+function couch(x,z,w,d,n){
+ contact(x,z,w,d,3)
+ let fabric=0xf5ebdd
+ box(x,45,z,w,245,d,0xc0ad98)
+ for(let i=0;i<n;i++){
+ let p=x+i*w/n
+ box(p+4,290,z,w/n-8,165,d-140,fabric)
+ box(p+4,290,z+d-145,w/n-8,570,145,fabric)
+ oval(p+w/n/2,640,z+d-187,w/n-18,440,175,fabric).rotation.x=.16
+ }
+ for(let a of [x-6,x+w-89])box(a,200,z-8,95,440,d+16,fabric)
+ for(let a of [x+290,x+w-290])oval(a,615,z+d-320,385,385,165,0x809589).rotation.z=.34
+}
+function pendant(x,z,h){
+ box(x, h+310,z,7,2850-h-310,7,0x323132)
+ let shade=obj(new T.CylinderGeometry(82,110,310,32),0xffe6bf,x,h+155,z)
+ shade.material.emissive.setHex(0x936536)
+}
+function obj(g,col,x,y,z){let a=new T.Mesh(g,new T.MeshStandardMaterial({color:col,roughness:.55,side:T.DoubleSide}));if([0xb08a65,0xb8926b,0x70533c,0x856448].includes(col))a.material.map=finish('wood')
+if(col===0xf5ebdd)a.material.map=finish('cloth')
+if(col===0xbadbe7)a.material.emissive.setHex(0x53615d)
+if(outside){a.castShadow=true;a.receiveShadow=true}a.position.set(x,y+level,z);group.add(a);return a}
+function box(x,y,z,w,h,d,col){let soft=[0xf5ebdd,0xc0ad98,0xb78d87,0x597a91,0xa09486].includes(col)&&Math.min(w,h,d)>32
+let g=soft?new T.BoxGeometry(w,h,d,8,8,8):new T.BoxGeometry(w,h,d)
+if(soft){
+ const rad=Math.min(36,h*.42,w*.42,d*.42),p=g.attributes.position,n=g.attributes.normal
+ for(let i=0;i<p.count;i++){
+ let v=new T.Vector3().fromBufferAttribute(p,i),b=new T.Vector3(w/2,h/2,d/2).addScalar(-rad)
+ let q=v.clone().clamp(b.clone().negate(),b)
+ v.sub(q).normalize();n.setXYZ(i,v.x,v.y,v.z);q.addScaledVector(v,rad);p.setXYZ(i,q.x,q.y,q.z)
+ }
+}
+let mesh=obj(g,col,x+w/2,y+h/2,z+d/2)
+if(col===0xd6d4ca){
+ const uv=g.attributes.uv,p=g.attributes.position,n=g.attributes.normal
+ for(let i=0;i<p.count;i++)uv.setXY(i,(Math.abs(n.getX(i))>.5?p.getZ(i)+z+d/2:p.getX(i)+x+w/2)/1450,(p.getY(i)+y+h/2)/1450)
+ mesh.material=new T.MeshPhysicalMaterial({color:[0xe6cfaf,0xf2e9da,0xcabeae][tone],map:silk(),bumpMap:silk(),bumpScale:.85,sheen:.38,sheenColor:0xffe2bd,sheenRoughness:.65,roughness:.79})
+}
+return mesh}
+function oval(x,y,z,w,h,d,col){let a=obj(new T.SphereGeometry(1,48,24),col,x,y,z);a.scale.set(w/2,h/2,d/2);return a}
+function tub(x,y,z,w,h,d){let points=[[0,0],[.73,0],[.8,.04],[.92,.36],[1,.93],[.99,1],[.93,1],[.89,.94],[.76,.28],[.66,.19],[0,.19]].map(([a,b])=>new T.Vector2(a,b));let a=obj(new T.LatheGeometry(points,80),white,x,y,z);a.scale.set(w/2,h,d/2);return a}
+const variants=[
+['А · простор',{w:1600,d:480,s:0,a:930,e:1810,swap:false,angle:0},'Тумба 1600 по центру входа. Писсуар отодвинут от угла.'],
+['Б · стояк',{w:1400,d:450,s:100,a:960,e:1840,swap:true,angle:0},'Унитаз ближе к стояку. Тумба короче и смещена к ванне на 100 мм.'],
+['В · угол',{w:1500,d:470,s:80,a:930,e:1810,swap:false,angle:12},'Правый торец ванны ближе к дальней стене. Проверить место для уборки и смесителя.'],
+['Было',{w:1600,d:500,s:0,a:700,e:1650,swap:false,angle:0},'Исходная расстановка для сравнения.']]
+function plan(){
+const {a,e,d,w,b,s,t,u,p,h,swap,angle}=m,W=2357,L=3698,mid=p+h/2,start=mid+s-w/2
+const rad=angle*Math.PI/180,depth=Math.hypot(900*Math.sin(rad),410*Math.cos(rad)),z=L-100-depth,fz=z+900*Math.sin(rad)
+let active=variants.findIndex(v=>Object.entries(v[1]).every(([k,n])=>m[k]===n))
+buttons('options',variants.map(v=>v[0]),active,i=>{Object.assign(m,variants[i][1]);sliders();refresh()})
+$('desc').textContent=variants[active]?.[2]||'Своя расстановка'
+let svg='',warn=[]
+function rect(x,y,l,r,color,round=0){svg+='<rect x="'+x+'" y="'+y+'" width="'+l+'" height="'+r+'" rx="'+round+'" fill="'+color+'"/>'}
+function label(x,y,str){svg+='<text x="'+x+'" y="'+y+'" text-anchor="middle" fill="#183f36" font-size="108" font-weight="550">'+str+'</text>'}
+rect(0,0,W,L,'white');rect(0,0,W,b,'#d3b694');label(W/2,b/2+38,'Шкаф · стояк слева')
+rect(0,start,d,w,'#dabf9f',30);label(d/2,start+w/2+145,w)
+rect(W-40,p,80,h,'#719699');rect(d,mid-6,W-d,12,'#719699');label(W-236,mid-65,'Вход')
+for(let [x,iswc] of [[a,swap],[e,!swap]]){
+let width=iswc?914:760,run=iswc?762:1220,reach=iswc?t:u,name=iswc?'Унитаз':'Писсуар'
+let hit=x-width/2<d&&start<b+reach+run&&start+w>b+reach
+let bad=hit||x+width/2>W||x-width/2<0
+if(bad)warn.push(name+': зона заходит на '+(hit?'тумбу':'стену'))
+rect(x-width/2,b+reach,width,run,bad?'#da684d88':'#53b89655',44)
+rect(x-200,b,400,reach,'#dde4e2',175);label(x,b+reach+142,name)
+}
+if(e-a<837)warn.push('Зоны приборов перекрываются')
+if(e-a<358)warn.push('Приборы пересекаются')
+if(start<b)warn.push('Тумба заходит на шкаф')
+svg+='<ellipse cx="1178.5" cy="'+z+'" rx="900" ry="410" transform="rotate('+(-angle)+' 1178.5 '+z+')" fill="#e1e9e9" stroke="#8ba8a4" stroke-width="16"/>'
+rect(165,fz,220,32,'#96733c');label(1180,z+40,'1800 × 820');label(1180,-100,'Вид от ванны · мм')
+label(1180,3890,'Зелёный — свободно · красный — помеха')
+$('map').innerHTML=svg
+let gap=Math.round(z-depth-start-w)
+$('gap').innerHTML='<b>От оси '+(swap?'унитаза':'писсуара')+' до линии тумбы: '+(a-d)+' мм</b><br>Между осями: '+(e-a)+' мм · Справа до стены: '+(W-e)+' мм<br>От тумбы до габарита ванны по длине: '+gap+' мм<br>'+(gap<0?'Проверь наложение габаритов ванны и тумбы. ':'')+(warn.length?'<strong style="font-size:15px;color:#963824">'+warn.join('. ')+'</strong>':'Тумба не заходит в зоны подхода.')+'<details><summary>Как проверяем</summary>Перед унитазом примеряем 914 × 762 мм, перед писсуаром 760 × 1220 мм. Это ориентиры, не строительные нормы. Считаем от переднего края, без открытых ящиков. Ванна — по охватывающему прямоугольнику.</details>'
+return {z,fz,rad}
+}
+let up=false
+const defaults={depth:1000,width:1200,bath:750,rail:350,shift:0,closed:false}
+let q={...defaults}
+
+function upstairs(shell){
+const W=2370,L=3700,H=3030,D=q.depth,Z=L-q.width,R=q.rail,G=W-q.bath-D,X=D+(G-R)/2+q.shift
+const oak=[0xb8926b,0x755043,0x495252][$('style').selectedIndex],tile=0xe6ded3
+if(shell){
+if(view>=2)box(0,2890,0,W,28,L,white)
+box(0,-90,0,W,90,L,stone)
+side=box(-75,0,0,75,H,L,tile);front=box(0,0,L,W,H,70,tile)
+top=[box(W,0,0,70,H,379,tile),box(W,0,1229,70,H,L-1229,tile),box(W,2150,379,70,880,850,tile)]
+box(W,0,379,850,2100,36,oak)
+}
+for(let i=0;i<5;i++)box(i*474,0,0,470,H,300,oak)
+box(0,0,300,170,H,580,oak)
+box(535,240,300,320,165,180,white);oval(695,315,570,370,290,540,white);oval(695,450,570,370,48,540,white);box(585,950,300,220,140,12,metal)
+box(0,300,960,495,530,1200,oak);box(0,830,960,500,40,1200,white)
+oval(260,870,1500,350,18,610,0xabc0bf);box(65,870,1480,30,220,30,metal);box(65,1060,1480,175,30,30,metal)
+box(0,1020,910,36,1260,1250,0x96aeb2);for(let z of [915,2140])box(38,1020,z,12,1260,14,white).material.emissive.setHex(0xffdeb1)
+box(W-q.bath,0,1900,q.bath,565,1800,white);oval(W-q.bath/2,562,2800,q.bath-96,30,1610,0xbacccc)
+box(0,1,Z,D,4,q.width,0xb8afa5);box(80,6,Z+90,55,6,q.width-180,0x596262)
+box(0,2130,Z+q.width/2,420,26,25,metal);oval(420,2110,Z+q.width/2,320,30,320,metal);box(0,1060,Z+q.width/2,65,66,210,metal)
+for(let i of [0,R-22])box(X+i,450,L-90,22,1450,26,metal)
+for(let i=0;i<13;i++)box(X,470+i*113,L-102,R,18,22,metal)
+box(0,H-40,Z,D,30,20,metal);box(D,H-40,Z,20,30,q.width,metal)
+for(let i=0;i<60;i++){
+let l=(i+.5)*(q.closed?(D+q.width):310)/60,j=l<D
+let a=box(j?l-22:D-15+14*Math.sin(i*2),28,j?Z-15+14*Math.sin(i*2):Z+l-D-22,j?46:30,H-62,j?30:46,i%2?0xd4c9b9:0xe9e1d5)
+}
+$('curtain').textContent=q.closed?'Раздвинуть штору':'Задвинуть штору'
+$('clear').innerHTML='<b>Между ванной и душем: '+G+' мм</b><br>От сушителя до шторы: '+(X-D)+' мм<br>До ванны: '+(W-q.bath-X-R)+' мм'+(Math.min(X-D,W-q.bath-X-R)<0?'<br>Пересечение габаритов!':'')
+
+}
+function upControls(){
+$('ranges').replaceChildren()
+for(let [k,n,a,b] of [['width','Душ вдоль стены',1000,1400],['depth','Глубина душа',1000,1200],['bath','Ширина ванны',700,850],['rail','Ширина сушителя',300,450],['shift','Сдвиг к ванне',-150,150]]){
+let l=document.createElement('label');l.innerHTML=n+'<output>'+q[k]+'</output><input type=range min='+a+' max='+b+' step=10 value='+q[k]+'>'
+l.lastChild.oninput=e=>{l.querySelector('output').textContent=q[k]=+e.target.value;refresh()};$('ranges').append(l)}
+}
+$('curtain').onclick=()=>{q.closed=!q.closed;refresh()}
+upControls()
+function build(){
+dirty=true;scene.traverse(a=>{a.shadow?.dispose();a.geometry?.dispose();a.material?.dispose()});scene.clear();group=new T.Group;scene.add(group);level=0;part=[]
+scene.background=new T.Color(night?0x28333b:0xe7edea)
+let sun=new T.DirectionalLight(night?0xffcd94:0xfff4e3,night?1.35:2);sun.position.set(4,8,4);scene.add(sun,new T.HemisphereLight(night?0xffcf97:0xffffff,0xc0b8b2,night?.85:1.75))
+if(view>=2&&mode===3){
+ for(let [x,y,z] of [[1670,2450,2080],[4480,2380,8050],[6700,2400,2730],[2500,5350,2600],[6600,5350,2630]]){
+ let light=new T.PointLight(0xffdfb5,night?4700000:2200000,3700,2);light.position.set(x,y,z);scene.add(light)}
+}
+r.shadowMap.enabled=outside
+if(outside){
+ facade()
+ sun.position.set(14500,17000,16200);sun.target.position.set(4500,0,6000);scene.add(sun.target)
+ sun.castShadow=true;Object.assign(sun.shadow.camera,{left:-12800,right:12800,top:12800,bottom:-12800,near:100,far:46000});sun.shadow.camera.updateProjectionMatrix()
+ sun.shadow.mapSize.set(2048,2048);sun.shadow.normalBias=12;r.shadowMap.type=T.PCFSoftShadowMap
+}
+if(up)return upstairs(true)
+if(mode===5)return basement()
+if(mode===3){level=-2250;basement();level=0}
+if(mode){if(mode!=2)floor(false);if(mode>=2){level=mode==3?2950:0;floor(true);let root=group;group=new T.Group;root.add(group);group.position.set(45,0,6000);upstairs(false);group=root}if(mode==2)return;level=0;let room=new T.Group;group.add(room);group=room;group.position.set(44,0,5952)}
+const W=2357,L=3698,H=2960,{p,h,w,s,b,d,a,e,t,u,swap}=m,mid=p+h/2,start=mid+s-w/2,wood=[0xb8926b,0x755043,0x495252][$('style').selectedIndex],wall=0xe6ded3
+if(!mode){box(0,-90,0,W,90,L,0xaaa49b)
+for(let x=0;x<W;x+=600)for(let z=0;z<L;z+=1200)box(x,-4,z,Math.min(W-x,598),6,Math.min(L-z,1198),stone)
+side=box(-70,0,0,70,H,L,wall);front=box(0,0,L,W,H,70,wall)
+top=[box(W,0,0,70,H,p,wall),box(W,0,p+h,70,H,L-p-h,wall),box(W,2150,p,70,H-2150,h,wall)]
+box(W,0,p,h,2060,38,wood)}
+box(0,0,0,W,H,b-12,wood)
+for(let i=0;i<5;i++)for(let [y,ht] of [[0,1180],[1186,H-1186]])box(i*W/5,y,b-12,W/5-6,ht,12,wood)
+let wc=swap?a:e,ur=swap?e:a
+box(wc-145,240,b,290,170,155,white);oval(wc,305,b+t/2,370,310,t,white);oval(wc,445,b+t/2,370,54,t,white);box(wc-110,950,b,220,146,12,metal)
+box(ur-157,630,b,314,525,85,white);tub(ur,435,b+u/2,345,300,u);box(ur-35,1230,b,70,70,12,metal)
+box(0,285,start,d-5,540,w,wood);for(let i=0;i<2;i++)for(let j=0;j<2;j++)box(d-5,285+i*270,start+j*w/2,5,265,w/2-5,wood)
+box(0,825,start,d,45,w,white);oval(d/2,870,mid,d*.74,15,645,0xb7c7c7);box(64,870,mid-15,30,225,30,metal);box(64,1065,mid-15,175,30,30,metal)
+box(0,1020,mid-700,40,1300,1400,0x92acb2)
+for(let i of [-1,1])box(41,1040,mid+i*670,10,1260,14,0xfff8d3)
+let {z,fz,rad}=plan();tub(W/2,3,z,1800,600,820).rotation.y=rad;box(165,0,fz,32,880,32,metal);box(165,850,fz,240,30,32,metal)
+if(!mode&&view==1)box(0,1120,mid,2357,10,12,0x008fac)
+let reach=swap?t:u,dx=a-(swap?185:172.5)-d,dz=start-b-reach
+$('order').textContent='От ванны: слева '+(swap?'унитаз, справа писсуар':'писсуар, справа унитаз')
+
+
+}
+let furnished=true
+const opt=id=>$(id).selectedIndex
+function layout(f){
+const oak=0xb08a65,linen=0xf5ebdd,ink=0x293539,sage=0x78968a
+if(!f||mode===2){
+let save=level;if(f)level=-2950
+let step=(i,x,z,w,d)=>{
+let y=i*2950/17
+box(x,y-60,z,w,60,d,oak)
+box(x+6,y-174,z+6,w-12,114,d-12,0xbfb5aa)
+box(x+2,y-66,z+2,w-4,6,d-4,0x594733)
+}
+for(let i=1;i<=6;i++)step(i,6722+(i-1)*250,8570,249,1020)
+step(7,8222,8570,895,1020)
+for(let i=1;i<=5;i++)step(7+i,8222,8570-i*300,895,299)
+step(13,8222,6050,895,1020)
+for(let i=1;i<=3;i++)step(13+i,8222-i*317,6050,316,1020)
+level=save}
+if(!furnished)return
+function block(x,z,sign,fn){
+let root=group;group=new T.Group;root.add(group);group.position.set(x,0,z);group.scale.x=sign;fn();group=root}
+function wardrobe(x,z,n,w,h){
+for(let i=0;i<n;i++){let p=x+i*w;box(p,0,z,w-5,h,600,0xd1c4b4);box(p+(i%2?25:w-48),750,z+600,16,750,22,metal)}}
+function desk(x,z,w,d){
+box(x,720,z,w,45,d,oak)
+for(let a of [x+30,x+w-90])box(a,0,z+40,60,720,d-80,ink)
+box(x+w/2-30,765,z+d-240,60,260,55,ink)
+box(x+w/2-330,910,z+d-250,660,385,38,ink)
+box(x+w/2-220,766,z+110,440,14,145,ink)
+box(x+120,0,z+80,230,550,480,ink)
+box(x+w/2-240,0,z-580,480,460,465,sage);box(x+w/2-240,460,z-580,480,490,65,sage)
+box(x+w/2-440,2220,z+d-225,880,300,215,white);box(x+w/2-400,2250,z+d-228,800,25,8,ink)}
+function bedroom(width,depth,adult,color){
+let w=adult?2000:1800,z=depth/2-w/2,h=adult?[520,390,470][opt('bedH')]:500
+box(50,0,z-420,2560,14,w+840,0xd8cfc0)
+box(60,0,z-80,105,1070,w+160,color)
+let inset=adult&&opt('bedH')===2?210:25
+contact(160,z,2000,w,17)
+box(160,15,z+inset,2010-inset,h-230,w-inset*2,oak)
+box(160,h-215,z,2000,215,w,linen);box(880,h,z,1280,52,w,color)
+for(let i of [0,1]){
+oval(500,h+50,z+w*(.25+i*.5),400,140,720,white)
+box(90,20,i?z+w+100:z-590,435,440,490,oak);pendant(315,i?z+w+340:z-350,1080)}
+if(adult&&opt('panels'))for(let i=0;i<9;i++)box(50,0,660+i*521,45,2840,515,0xbba998)
+wardrobe(adult?60:width/2-1200,85,adult?10:4,adult?(width-120)/10:600,adult?2850:2250)
+desk(width-(adult?1950:1750),depth-(adult?860:810),adult?1800:1600,adult?800:750)
+let tv=adult?[1660,1880,1440][opt('screen')]:1107
+if(adult){box(width-690,0,depth/2-1020,450,460,2040,oak);box(width-425,460,depth/2-45,50,680,90,ink)}
+let face=width-(adult?470:100),base=adult?590:1130
+box(face,base,depth/2-tv/2,45,tv*.5625,tv,0x151719)
+box(face-3,base+12,depth/2-tv/2+12,3,tv*.5625-24,tv-24,0x263342)}
+if(f){
+block(4376,0,-1,()=>bedroom(4331,5424,false,0xb78d87))
+block(4376,0,1,()=>bedroom(4866,5424,false,0x597a91))
+return}
+block(3699,0,1,()=>bedroom(5516,5432,true,0xa09486))
+
+let type=opt('fridge'),end=[2440,2690,2440][type],tower=end
+function oven(x,z,side){
+box(x,0,z,600,side?1500:2850,600,oak)
+for(let [y,h] of [[455,590],[1060,380]]){
+box(x+(side?600:0),y,z+(side?0:600),side?15:590,h,side?590:15,ink)
+box(x+(side?615:0),y+h-90,z+(side?0:615),side?20:580,22,side?580:20,metal)}}
+if(type)oven(55,2280,true)
+for(let i=0;i<2;i++){
+if(!type&&!i)continue;let w=(3640-end)/2
+box(end+i*w,0,55,w-6,type==1?1920:2850,type==1?725:600,type==1?0x767d80:ink)}
+if(!type)oven(2440,55,false)
+let grey=0x485052
+for(let i=0;i<4;i++){let w=(tower-55)/4;box(55+i*w,0,55,w-5,875,600,grey);box(55+i*w,1560,55,w-5,1290,365,oak)}
+box(55,875,55,tower-55,45,600,linen)
+box(998,920,180,610,12,430,ink)
+for(let i=0;i<3;i++)box(55,0,655+i*540,600,875,535,grey)
+box(0,875,655,655,45,1620,linen);box(110,920,970,410,12,615,0x899d99)
+box(500,930,1280,35,300,35,metal);box(360,1200,1280,165,30,35,metal)
+{let root=group;group=new T.Group;root.add(group);group.position.set(720,0,3050);group.rotation.y=-Math.PI/2;couch(0,0,2250,650,3);group=root}
+pendant(1140,3860,1600);pendant(1140,4430,1510)
+box(55,1548,404,tower-55,12,16,0xffe6bf).material.emissive.setHex(0xe8c290)
+for(let i=0;i<4;i++)for(let y of [265,565])box(55+i*(tower-55)/4,y,655,(tower-55)/4-5,6,3,ink)
+
+box(740,715,3460,805,42,1400,linen);box(1040,0,3970,200,715,390,oak)
+for(let z of [3540,4310]){
+for(let a of [1640,1990])for(let b of [z+32,z+380])box(a,0,b,22,430,22,metal)
+box(1610,410,z,455,65,440,0x225883);oval(2030,643,z+220,95,436,470,0x225883)}
+if(!opt('island')){box(2240,880,1920,1405,45,750,linen);box(2240,0,1920,48,880,750,linen)}
+if(!hidden&&!opt('walls')||!hidden&&view>=2){
+box(3617,1180,3480,32,623,1107,0x151719)
+box(3614,1192,3492,3,599,1083,0x263342)}
+if(opt("door")&&!document.body.classList.contains("movie"))box(2630,0,5660,887,2200,45,oak)
+box(2840,1,6720,2250,10,2020,0xe5ddd0)
+couch(2550,8838,1890,780,3)
+obj(new T.CylinderGeometry(240,240,415,48),oak,3790,220,8110)
+obj(new T.CylinderGeometry(325,325,35,48),white,3790,445,8110)
+for(let i=0;i<12;i++)box(3860+i*33,0,5953,19,2840,29,oak)
+box(4012,300,5952,1320,310,310,oak)
+if(!opt('walls')||view>=2){
+box(4072,930,5952,1200,675,32,0x151719)
+box(4084,942,5984,1176,651,3,0x263342)}
+// Банкетка под единственным окном тамбура
+box(4620,0,12075,1210,325,355,oak)
+for(let i=0;i<3;i++)box(4560+i*444,325,12030,439,120,445,0xbcae9c)
+box(4290,880,12180,32,1150,265,oak)
+for(let i=0;i<3;i++)box(4322,1670,12200+i*90,55,18,18,metal)
+}
+
+function basement(){
+let col=0xbcb9b2
+box(-230,-100,-260,9650,100,9600,0xadaeaa)
+box(2440,-100,9340,3900,100,2440,stone)
+for(let z of [-260,5450,9340]){
+let breaks=z===5450?[6320,7240]:z===9340?[3750,4700]:[4500,5100]
+let edge=z<0?-750:z,d=z<0?580:90
+box(-230,0,edge,breaks[0]+230,2050,d,col);box(breaks[1],0,edge,9420-breaks[1],2050,d,col)
+if(z<0){box(4500,0,edge,600,1414,580,col);box(4500,1414,-670,600,36,500,white);box(4500,1450,edge,600,600,80,0x93bdcb)}}
+for(let x of [-230,9330])for(let [z,d] of [[-260,5710],[5450,3890]]){
+let p=z+d*.54
+let edge=x<0?-720:x
+box(edge,0,z,580,2050,p-z,col);box(edge,0,p+570,580,2050,z+d-p-570,col)
+box(edge,0,p,580,1414,570,col);box(edge+(x<0?80:0),1414,p,500,36,570,white);box(edge+(x<0?0:500),1450,p,80,600,570,0x93bdcb)}
+
+for(let x of [2440,6250])box(x,0,9340,90,2050,2440,col)
+box(2440,0,11700,3900,2050,80,col)
+box(8170,5,5650,1000,15,3600,0xc49b61)}
+function go(x,z,angle,high){
+mode=3;up=false;view=2;render();yaw=angle;pitch=-.22;c.position.set(x,high===-1?-670:high?4530:1580,z);c.rotation.set(pitch,yaw,0,'YXZ');dirty=true}
+buttons('rooms',['Холл','Кухня','Спальня','Детская 2','Детская 1','Холл 2','Подвал','Прихожая','У лестницы'], -1,i=>go(...[[4000,7950,-1.57],[3040,5120,.48],[6180,4250,-.08],[3310,4410,.55,true],[5820,4370,-.43,true],[4230,7800,-1.57,true],[7650,7550,1.57,-1],[5950,11450,1.76],[5550,9060,-1.57]][i]))
+$('furn').onclick=()=>{furnished=!furnished;$('furn').textContent=furnished?'Убрать мебель':'Вернуть мебель';refresh()}
+for(let k of ['KeyE','KeyQ']){
+let el=$(k);el.onpointerdown=e=>{el.setPointerCapture(e.pointerId);keys[k]=1};el.onlostpointercapture=()=>keys[k]=0}
+const path=[[6050,9080,0],[6722,9080,0],[8222,9080,7],[8670,9080,7],[8670,8570,7],[8670,7070,13],[8670,6560,13],[8222,6560,13],[7271,6560,17],[6430,6560,17]]
+function ride(down){
+ let points=down?[...path].reverse():path
+ go(points[0][0],points[0][1],-Math.PI/2,down)
+ tour={points,i:0,t:0,down}
+}
+$('rise').onclick=()=>ride(false)
+$('fall').onclick=()=>ride(true)
+function stairHeight(x,z){
+ if(z>=8570&&z<=9590&&x>=6620&&x<=9117)return 7*Math.min(1,Math.max(0,(x-6722)/1500))
+ if(x>=8222&&x<=9117&&z>=6050&&z<8570)return 7+6*Math.min(1,(8570-z)/1500)
+ if(z>=6050&&z<=7070&&x>=6900&&x<8222)return 13+4*Math.min(1,(8222-x)/951)
+ return null
+}
+function fullHouse(){
+ if(mode===3)return
+ if(mode===2)c.position.y+=2950
+ if(mode===5){c.position.y-=2250;flying=true}
+ mode=3;build();$('title').textContent='Три уровня'
+ buttons('nav',['С/у 1','Этаж 1','Этаж 2','Дом','С/у 2','Подвал','Фасад'],3,i=>{up=i===4;mode=i===6?3:up?0:i;view=0;render(i===6)})
+}
+function travel(step){
+ let {points,i,down}=tour,a=points[i],b=points[i+1]
+ let dx=b[0]-a[0],dz=b[1]-a[1],t=tour.t=Math.min(1,tour.t+step*.67/Math.hypot(dx,dz))
+ c.position.set(a[0]+dx*t,1580+(a[2]+(b[2]-a[2])*t)*2950/17,a[1]+dz*t)
+ let angle=Math.atan2(-dx,-dz)-yaw
+ yaw+=Math.atan2(Math.sin(angle),Math.cos(angle))*(1-Math.exp(-step/245))
+ pitch=down?-.46:-.12;look(0,0)
+ if(t===1){tour.t=0;if(++tour.i===points.length-1)tour=null}
+}
+function floor(f){
+layout(f)
+let x=f?45:0,X=f?9242:9215,z=f?29:0,y=f?5424:5432,j=f?6000:5952,k=f?9705:9668,l=f?10291:10291,n=f?12525:12539,A=f?4376:3699,B=f?2446:2445,C=f?6062:6129,E=f?9242:9168,H=f?3030:2960,col=0xd6d4ca
+function slab(a,b,u,v,t){if(mode===3&&opt("slabs"))return;let vinyl=f?t!==0xa7beb8:t===0xdac6ae
+box(a,-100,b,u-a,100,v-b,vinyl?0xe2cbae:0xe5ddd1).material.map=finish(vinyl?'plank':'tile')
+if(view>=2&&!(f&&a===E-2290)){
+ let cap=box(a,f?2890:2820,b,(!f&&b===j&&a===B?6952:u)-a,25,v-b,0xfffcf6)
+ cap.material.roughness=.74;cap.material.emissive.setHex(0x555351)
+ if(v-b>1500&&u-a>1500)for(let k of [.22,.78]){
+ let lamp=obj(new T.CylinderGeometry(56,56,12,24),white,a+(u-a)*k,(f?2890:2820)-5,b+(v-b)/2)
+ lamp.material.emissive.setHex(0xffedcd)}
+}}
+slab(x,z,A,y,0xcaba9e);slab(A,z,X,y,0xdac6ae);slab(x,y,E,j,stone);slab(x,j,B,k,0xa7beb8);slab(B,j,f?E-2290:E-1000,k,0xd9cdb8);slab(B,k,C,n,0xcab596)
+if(f&&view>=2)box(E-2290,2890,j,2290,25,k-j,white)
+if(f)slab(E-2290,6050,7271,7070,0xb08a65)
+if(f)box(E-2290,0,j,25,60,k-j,metal)
+if(!f){
+let open=opt('slide')
+box(4170,0,10341,100,2850,620,col)
+box(4170,0,11800,100,2850,689,col)
+box(4170,2250,10961,100,600,839,col)
+box(4270,2240,10360,82,65,1460,0x574737)
+for(let i=0;i<2;i++){
+let a=4272+i*38,b=10935+i*440-(open?535+i*435:0)
+box(a,12,b,35,2210,455,0x70533c)
+box(a+35,35,b+18,3,2160,419,0xb6ccd0)
+box(a+39,900,b+395,12,350,12,metal)}
+box(4271,35,11820,12,2570,630,metal)
+box(4284,55,11840,4,2530,590,0xaac2c5)
+}
+let startWall=group.children.length;function wall(x,z,end,vertical=false,gaps=[],th=100){
+const deep=gaps.some(g=>g[2])||vertical&&x<100&&z===j
+const dir=(vertical?x===X||x===E:z===n)?-1:1
+const face=(vertical?x:z)+dir*th/2
+let prev=vertical?z:x
+function layer(a,b,base,h,near,far,color){
+ const p=face-dir*(dir>0?far:near)
+ return vertical?box(p,base,a,far-near,h,b-a,color):box(a,base,p,b-a,h,far-near,color)
+}
+function trim(a,b,base,h,d,shade){
+ let at=deep?540:th/2
+ layer(a,b,base,h,at-d/2,at+d/2,shade)
+}
+function segment(a,b,h=H,base=0,color=col){if(b<=a)return;return layer(a,b,base,h,0,deep?580:th,color)}
+
+
+
+
+
+for(let [a,b,win] of gaps){
+segment(prev,a)
+if(win){
+let base=900,cap=Math.min(H-130,2380),frame=0x363c41
+segment(a,b,base-36);segment(a,b,H-cap,cap)
+layer(a,b,base-36,36,0,500,0xe9dfce)
+layer(a,b,base-36,36,500,580,col)
+
+
+
+trim(a,b,base,cap-base,15,night?0x304659:0xbadbe7)
+for(let p of [a,(a+b)/2-18,b-45])trim(p,p+45,base,cap-base,80,frame)
+for(let p of [base,cap-46])trim(a,b,p,46,80,frame)
+for(let p of [a,(a+b)/2-18,b-45])layer(p,p+45,base,cap-base,492,500,white)
+
+
+
+trim(a+50,b-50,base+48,12,58,white)
+}else{
+segment(a,b,H-2200,2200)
+for(let p of [a-26,b-14])trim(p,p+40,0,2200,th+26,0x856448)
+trim(a-26,b+26,2160,55,th+26,0x856448)
+if(!f&&vertical&&x===C){trim(a+15,b-15,0,2160,54,0x705443);trim(a+95,a+122,815,545,115,metal)}
+}
+prev=b}return segment(prev,end)}
+wall(x,z,X);part.push(wall(A,z,y,true))
+wall(x,z,j,true,f?[[550,1980,1],[3316,4716,1]]:[[588,2078,1],[3369,4789,1]])
+wall(X,z,j,true,f?[[653,2083,1],[3357,4847,1]]:[[627,1957,1],[3344,4764,1]])
+wall(x,(y+j)/2,X,false,f?[[3014,3894],[5293,6143]]:[[2629,3519],[5826,6646]],j-y)
+wall(x,j,k,true);wall(E,j,k,true,[[7176,8456,1]]);wall(B,j,k,true,f?[[6379,7229]]:[[7247,8077]])
+wall(x,k,B);wall(B,(k+l)/2,C,false,f?[[4737,5587]]:[[4526,5326]],l-k);wall(C,k,E)
+wall(B,l,n,true,f?[[10955,12055,1]]:[]);wall(C,l,n,true,f?[[10959,12099,1]]:[[10926,12032]])
+wall(B,n,C,false,f?[[4315,5605,1]]:[[4530,5900,1]])
+if(opt("walls")&&view<2)group.children.slice(startWall).forEach(a=>a.visible=false)
+}
+function camera(){
+tour=null;flying=false;
+stop();c.fov=65;c.updateProjectionMatrix()
+let walk=view>=2;$('flight').hidden=!walk||!mode;o.enabled=!walk;let mid=up?804:m.p+m.h/2
+if(!mode){front.visible=view!==0;side.visible=true;top.forEach(v=>v.visible=walk&&view!==2)}
+$('pad').hidden=!walk;$('hint').textContent=walk?'WASD · обзор пальцем':'Вращай пальцем · Масштаб двумя';if(walk)hint()
+let z=mode?6200:1850,x=mode?4600:1180,D=mode&&view===1?Math.max(14200,10000/c.aspect): (mode?18700:5000)*Math.max(1,.75/c.aspect)
+c.rotation.order='YXZ'
+if(!walk){o.target.set(x,mode?(mode==3?3100:1700):1150,z);c.position.set(x+(view?0:D*.41),D*(view?1.07:.86),z+(view?.01:D*.45));if(outside){let R=17500*Math.max(1,.95/c.aspect);o.maxDistance=65000;c.position.set(x+R*.65,3500+R*.37,z+R*.81)}
+o.update()}
+else{yaw=mode?0:view==2?Math.PI/2:view==3?0:Math.PI;pitch=view==2?-.10:-.19;c.position.set(mode?4900:view==2?2590:view==3?(up?500:1180):1180,1580,mode?8250:view==2?mid:view==3?(up?3200:2720):680);c.rotation.set(pitch,yaw,0,'YXZ')}
+dirty=true}
+function buttons(id,arr,active,cb){$(id).replaceChildren();arr.forEach((v,i)=>{let b=document.createElement('button');b.textContent=v;b.className=i===active?'on':'';b.onclick=()=>cb(i);$(id).append(b)})}
+function render(exterior=false){
+outside=exterior===true
+$('title').textContent=['Санузел №3','Первый этаж','Второй этаж','Три уровня','','Подвал'][mode];$('sub').textContent=mode?'Макет по сканам · не для монтажа':'2357 × 3698 мм · ванна 1800 × 820'
+$('bath').hidden=!!mode;$('home').hidden=!mode;$('style').hidden=!!mode
+$('upper').hidden=!up
+if(up){$('bath').hidden=true;$('title').textContent='Санузел №9 · второй этаж';$('sub').textContent='2370 × 3700 мм · открытый душ'}
+buttons('nav',['С/у 1','Этаж 1','Этаж 2','Дом','С/у 2','Подвал','Фасад'],outside?6:up?4:mode,i=>{$('zone').hidden=true;up=i===4;mode=i===6?3:up?0:i;view=0;render(i===6)})
+buttons('views',up?['Обзор','Сверху','От двери','Из душа','К душу']:mode?['Обзор','Сверху','Прогулка']:['Обзор','Сверху','От двери','От ванны','К ванне'],view,i=>{view=i;render()})
+$('palette').disabled=!mode||mode===5; if(outside){$('title').textContent='Фасад · эскиз';$('sub').textContent='Крыша и отделка условные';$('nav').lastChild.className='on'}
+build();camera();part.forEach(a=>a.visible=!hidden)
+}
+function sliders(){
+$('slides').replaceChildren();$('more').replaceChildren()
+for(let [k,n,a,b,s] of [['angle','Поворот ванны, °',0,15,1],['w','Ширина тумбы',1200,1900,50],['s','Сдвиг к ванне',0,200,10],['a','Ось левого прибора',500,1150,10],['e','Ось правого от левой стены',1350,1850,10],['d','Глубина тумбы',450,600,10],['b','Глубина шкафа',200,500,10],['t','Вылет унитаза',480,680,10],['u','Вылет писсуара',280,480,10],['p','От стены за шкафом до проёма',1100,1450,5],['h','Ширина проёма',700,950,5]]){
+let l=document.createElement('label');l.innerHTML=n+'<output>'+m[k]+'</output><input type=range min='+a+' max='+b+' step='+s+' value='+m[k]+'>';l.lastChild.oninput=ev=>{l.firstChild.nextSibling.textContent=m[k]=+ev.target.value;build();if(!mode){front.visible=view!==0;top.forEach(v=>v.visible=view>=3)};if(view==2)c.position.z=m.p+m.h/2}
+$(['w','s','a','angle'].includes(k)?'slides':'more').append(l)}}
+$('swap').onclick=()=>{m.swap=!m.swap;refresh()}
+function refresh(){build();if(!mode){front.visible=view!==0;top.forEach(v=>v.visible=view>=3)}part.forEach(a=>a.visible=!hidden)}
+$('reset').onclick=()=>{if(up){q={...defaults};upControls();view=0;render();return}m={...init};view=0;hidden=night=false;$('hide').textContent='Скрыть перегородку комнат';$('style').selectedIndex=0;$('light').textContent='Вечер';sliders();render()}
+$('hide').onclick=()=>{hidden=!hidden;$('hide').textContent=hidden?'Вернуть перегородку':'Скрыть перегородку комнат';refresh()}
+$('light').onclick=()=>{night=!night;$('light').textContent=night?'День':'Вечер';refresh()}
+$('style').onchange=refresh
+for(let id of ['slide','bedH','panels','fridge','screen','door','island','walls','slabs'])$(id).onchange=refresh
+$('land').onclick=()=>window.onkeydown({code:'KeyF'})
+$('sens').oninput=e=>{let v=+e.target.value;sensitivity=.002*v/100;o.rotateSpeed=v/100;$('speed').textContent=v+'%'}
+$('palette').onchange=e=>{tone=e.target.selectedIndex;refresh()}
+let tour=null,flying=false,drag,free=false,locked=()=>document.pointerLockElement===can
+function hint(){
+ if(view<2)return
+ $('hint').textContent=locked()?'WASD · E/Q полёт · F на пол · Esc':free?'Обзор мышью · Esc выход':'Клик для обзора · WASD · Esc выход'
+ can.style.cursor=free?'none':''
+}
+function look(dx,dy){
+ yaw-=dx;pitch=Math.max(-1.51,Math.min(1.51,pitch-dy))
+ c.rotation.set(pitch,yaw,0,'YXZ');dirty=true
+}
+function fallback(){if(view>=2&&!locked()){free=true;drag=null;hint()}}
+document.addEventListener('pointerlockerror',fallback)
+document.addEventListener('pointerlockchange',()=>{keys={};free=false;drag=null;hint()})
+document.addEventListener('mousemove',e=>{if(locked()&&view>=2)look(e.movementX*sensitivity,e.movementY*sensitivity)})
+can.onclick=e=>{
+ if(view<2||e.pointerType==='touch'||locked()||!matchMedia('(any-pointer:fine)').matches)return
+ can.focus({preventScroll:true})
+ if(!can.requestPointerLock)return fallback()
+ try{can.requestPointerLock()?.catch(fallback)}catch{fallback()}
+}
+can.tabIndex=0
+can.onpointerdown=e=>{if(view>=2&&!locked()&&e.pointerType!=='mouse'){drag=[e.clientX,e.clientY];can.setPointerCapture(e.pointerId)}}
+can.onpointermove=e=>{
+ if(view<2||locked())return
+ if(free&&e.pointerType==='mouse')look(e.movementX*sensitivity,e.movementY*sensitivity)
+ if(drag){look((e.clientX-drag[0])*.005,(e.clientY-drag[1])*.005);drag=[e.clientX,e.clientY]}
+}
+can.onpointerup=can.onpointercancel=()=>drag=null
+can.addEventListener('wheel',e=>{if(view>=2){e.preventDefault();c.fov=Math.max(35,Math.min(90,c.fov+Math.sign(e.deltaY)*3));c.updateProjectionMatrix();dirty=true}},{passive:false})
+function stop(){keys={};drag=null;free=false;can.style.cursor='';hint()}
+window.onkeydown=e=>{
+ if(e.code==='Escape'){tour=null;stop();return}
+ if(view>=2&&mode&&e.code==='Space')e.preventDefault()
+ if(view>=2&&mode&&e.code==='KeyF'&&!e.repeat){
+ fullHouse();tour=null;flying=false
+ let h=stairHeight(c.position.x,c.position.z)
+ c.position.y=h!==null&&c.position.y>=1580+h*2950/17-440?1580+h*2950/17:c.position.y>3055?4530:c.position.y<455?-670:1580
+ if(c.position.y<0)flying=true
+ dirty=true
+ }
+ if(view>=2&&!e.ctrlKey&&!e.metaKey&&!e.altKey)keys[e.code]=1
+}
+window.onkeyup=e=>keys[e.code]=0;window.onblur=stop
+for(let [k,t] of Object.entries({KeyA:'◀',KeyW:'▲',KeyS:'▼',KeyD:'▶'})){let b=document.createElement('button');b.textContent=t;b.onpointerdown=e=>{b.setPointerCapture(e.pointerId);keys[k]=1};b.onlostpointercapture=()=>keys[k]=0;$('pad').append(b)}
+function resize(){let {clientWidth:w,clientHeight:h}=can;r.setSize(w,h,false);c.aspect=w/h;c.updateProjectionMatrix();dirty=true}
+o.addEventListener('change',()=>dirty=true);resize();window.onresize=resize;sliders();render()
+let reel=null
+function itinerary(){
+ let nodes=[],time=0,last,angle=0
+ function pt(x,z,deg,stage,h=0,tilt=-10){
+  if(last){
+   while(deg-angle>180)deg-=360
+   while(deg-angle< -180)deg+=360
+   time+=Math.max(.65,Math.abs(deg-angle)/48,Math.hypot(x-last.x,z-last.z)/1050)
+  }
+  angle=deg;last={x,z};nodes.push({v:[x,1520+h*2950/17,z,deg,tilt],time,stage})
+ }
+ let n='01 · Прихожая'
+ pt(5860,11560,38,n);pt(5110,11350,0,n);pt(4930,10000,0,n)
+ n='01 · Холл';pt(4930,8360,50,n);pt(4550,7730,125,n);pt(3610,7630,95,n)
+ n='01 · Санузел';pt(2180,7660,92,n);pt(1350,7600,144,n,0,-22);pt(1330,7610,268,n)
+ n='01 · Кухня';pt(3030,7620,-60,n);pt(3080,6400,0,n);pt(3070,5110,15,n);pt(2650,3550,35,n);pt(2670,3390,98,n);pt(2870,3820,167,n);pt(3070,5250,180,n)
+ n='01 · Спальня';pt(3070,6700,235,n);pt(4950,7010,277,n);pt(6210,6510,350,n);pt(6240,5080,20,n);pt(6470,3400,65,n);pt(6680,3300,-45,n);pt(6580,3800,-141,n);pt(6230,5130,-180,n);pt(6230,6600,180,n)
+ n='01 / 02 · Лестница';pt(5980,8070,203,n);pt(6040,9050,270,n)
+ path.slice(1).forEach(([x,z,h],i)=>pt(x,z,[-90,-70,-25,0,20,60,90,90,90][i],n,h,i<7?5:-9))
+ n='02 · Детская 1';pt(5730,6480,15,n,17);pt(5720,5100,0,n,17);pt(6570,3300,66,n,17);pt(6880,3350,-65,n,17);pt(6330,4050,-145,n,17);pt(5710,5070,180,n,17);pt(5710,6640,133,n,17)
+ n='02 · Детская 2';pt(4120,6900,75,n,17);pt(3450,6450,0,n,17);pt(3450,5040,-15,n,17);pt(2420,3300,-66,n,17);pt(2180,3320,60,n,17);pt(2820,3980,140,n,17);pt(3450,5070,180,n,17);pt(3450,6730,124,n,17)
+ n='02 · Санузел';pt(2220,6800,110,n,17);pt(1370,7310,105,n,17,-16);pt(1280,7900,177,n,17,-18);pt(1290,8200,224,n,17,-22);pt(1300,8100,158,n,17,-14)
+ return {nodes,time}
+}
+const route=itinerary()
+function endMovie(){
+ if(!reel)return
+ reel=null;document.body.classList.remove('movie');can.style.opacity=1
+ view=0;mode=1;render();resize()
+}
+$('show').onclick=()=>{
+ document.exitPointerLock?.();mode=3;up=false;view=2;hidden=false;$('zone').hidden=true
+ $('slabs').selectedIndex=0;document.body.classList.add("movie");render();resize()
+ c.fov=c.aspect<1?94:79;c.updateProjectionMatrix();reel={i:0,t:0};$('pause').textContent='Пауза'
+}
+$('exitFilm').onclick=endMovie
+$('pause').onclick=()=>{reel.paused=!reel.paused;$('pause').textContent=reel.paused?'Дальше':'Пауза'}
+document.addEventListener('keydown',e=>{if(e.code==='Escape')endMovie()})
+function play(dt){
+ if(reel.paused)return
+ let {nodes,time}=route,t=reel.t=Math.min(time,reel.t+dt/1000)
+ while(reel.i<nodes.length-2&&nodes[reel.i+1].time<t)reel.i++
+ let i=reel.i,a=nodes[i],b=nodes[i+1],u=(t-a.time)/(b.time-a.time)
+ let [x,y,z,ang,tilt]=a.v.map((v,j)=>{
+ let d=b.v[j]-v,l=v-(nodes[i-1]||a).v[j],r=(nodes[i+2]||b).v[j]-b.v[j]
+ let m=l*d>0?2*l*d/(l+d):0,n=r*d>0?2*r*d/(r+d):0
+ return v+d*u*u*(3-2*u)+u*(1-u)*(m*(1-u)-n*u)})
+ c.position.set(x,y,z);c.rotation.set(tilt*Math.PI/180,ang*Math.PI/180,0,'YXZ');r.render(scene,c)
+ $('shot').textContent=a.stage;$('bar').style.width=100*t/time+'%'
+ if(t===time)endMovie()
+}
+let prev=0
+function frame(now){requestAnimationFrame(frame);let step=Math.min(40,now-prev)*(mode?2:1);prev=now
+if(reel){play(step/2);return}
+if(tour&&Object.values(keys).some(Boolean))tour=null
+if(tour)travel(step)
+let vertical=Number(!!(keys.KeyE||keys.Space))-Number(!!(keys.KeyQ||keys.KeyC))
+if(view>=2&&mode&&vertical){
+ fullHouse();flying=true
+ c.position.y=Math.min(16000,Math.max(-2020,c.position.y+step*vertical*1.6));dirty=true}
+if(view>=2){
+ let right=(keys.KeyD||0)-(keys.KeyA||0),forward=(keys.KeyW||0)-(keys.KeyS||0)
+ if(right||forward){
+ let px=c.position.x,pz=c.position.z
+ let distance=step*(keys.ShiftLeft||keys.ShiftRight?1.8:0.85)/Math.hypot(right,forward)
+ c.position.x+=distance*(right*Math.cos(yaw)-forward*Math.sin(yaw))
+ c.position.z-=distance*(right*Math.sin(yaw)+forward*Math.cos(yaw));dirty=true
+ if(mode&&!vertical&&!flying&&mode!==5){
+ const eye=c.position.y+(mode===2?2950:0)
+ const h0=(eye-1580)*17/2950
+ const climb=(x,z)=>{
+ let h=stairHeight(x,z)
+ if(h===null){
+ if(h0>.01&&h0<16.99)return false
+ if(h0>=16.99&&x>6952&&x<9242&&z>6000&&z<9705)return false
+ return true}
+ if(Math.abs(h-h0)>1.35){
+ if(h0<.01&&h>11)return true
+ return false}
+ fullHouse();c.position.y=1580+h*2950/17;return true}
+ const nx=c.position.x,nz=c.position.z
+ if(!climb(nx,nz)){
+ if(climb(px,nz))c.position.x=px
+ else if(climb(nx,pz))c.position.z=pz
+ else c.position.set(px,c.position.y,pz)
+ }
+ }
+ }
+}
+if(dirty){r.render(scene,c);dirty=false}}
+frame(0)
