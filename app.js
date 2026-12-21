@@ -7,7 +7,12 @@ const init={w:1600,s:0,d:480,b:300,angle:0,a:930,e:1810,t:550,u:350,p:1295,h:830
 let m={...init};
 const white=0xfaf9f4,stone=0xc9bbab,metal=0x9d784c
 const maps=new Map
-let outside=false, tone=0, sensitivity=.00086
+let kFinishes=[[0,0,1,false],[1,2,2,true]],variant=0
+try{
+ const saved=JSON.parse(localStorage.getItem('kitchen17'))
+ if(saved?.length===2&&saved.every(a=>Array.isArray(a)&&[0,1,2].includes(a[0])&&[0,1,2].includes(a[1])&&[0,1,2,3].includes(a[2])&&typeof a[3]==='boolean'))kFinishes=saved
+}catch{}
+let outside=false, tone=kFinishes[0][0], sensitivity=.00086
 o.rotateSpeed=.43
 function silk(){
  if(maps.has('silk'))return maps.get('silk')
@@ -410,7 +415,20 @@ function floor(f){
 layout(f)
 let x=f?45:0,X=f?9242:9215,z=f?29:0,y=f?5424:5432,j=f?6000:5952,k=f?9705:9668,l=f?10291:10291,n=f?12525:12539,A=f?4376:3699,B=f?2446:2445,C=f?6062:6129,E=f?9242:9168,H=f?3030:2960,col=0xd6d4ca
 function slab(a,b,u,v,t){if(mode===3&&opt("slabs"))return;let vinyl=f?t!==0xa7beb8:t===0xdac6ae
-box(a,-100,b,u-a,100,v-b,vinyl?0xe2cbae:0xe5ddd1).material.map=finish(vinyl?'plank':'tile')
+if(!f&&a===x&&b===z){
+ const [,color,size,rotate]=kFinishes[variant]
+ let [w,d]=[[600,600],[600,1200],[750,1500],[800,800]][size]
+ if(rotate)[w,d]=[d,w]
+ box(a,-100,b,u-a,97,v-b,0x897f74)
+ for(let i=a;i<u;i+=w)for(let q=b;q<v;q+=d){
+ const width=Math.min(w,u-i)-3,depth=Math.min(d,v-q)-3
+ if(width<=0||depth<=0)continue
+ const tile=box(i,-4,q,width,4,depth,[0xe0d1bb,0xf4f1ee,0x66696b][color])
+ tile.material.map=finish('mineral')
+ tile.material.color.multiplyScalar(.95+.05*Math.sin(i*.17+q*.27))
+ tile.material.roughness=.68
+ }
+}else box(a,-100,b,u-a,100,v-b,vinyl?0xe2cbae:0xe5ddd1).material.map=finish(vinyl?'plank':'tile')
 if(view>=2&&!(f&&a===E-2290)){
  let cap=box(a,f?2890:2820,b,(!f&&b===j&&a===B?6952:u)-a,25,v-b,0xfffcf6)
  cap.material.roughness=.74;cap.material.emissive.setHex(0x555351)
@@ -536,7 +554,25 @@ $('style').onchange=refresh
 for(let id of ['slide','bedH','panels','fridge','screen','door','island','walls','slabs'])$(id).onchange=refresh
 $('land').onclick=()=>window.onkeydown({code:'KeyF'})
 $('sens').oninput=e=>{let v=+e.target.value;sensitivity=.002*v/100;o.rotateSpeed=v/100;$('speed').textContent=v+'%'}
-$('palette').onchange=e=>{tone=e.target.selectedIndex;refresh()}
+function chooseFinish(i){
+ variant=i
+ const [wall,stone,size,rotate]=kFinishes[i]
+ tone=$('palette').selectedIndex=wall
+ $('stoneTone').selectedIndex=stone
+ $('format').selectedIndex=size
+ $('rotateTile').checked=rotate
+ ;['va','vb'].forEach((id,j)=>$(id).style.background=i===j?'#96cab5':'white')
+ refresh()
+}
+for(const id of ['palette','stoneTone','format','rotateTile'])$(id).onchange=()=>{
+ kFinishes[variant]=[$('palette').selectedIndex,$('stoneTone').selectedIndex,$('format').selectedIndex,$('rotateTile').checked]
+ try{localStorage.setItem('kitchen17',JSON.stringify(kFinishes))}catch{}
+ chooseFinish(variant)
+}
+$('va').onclick=()=>chooseFinish(0)
+$('vb').onclick=()=>chooseFinish(1)
+$('showKitchen').onclick=()=>{go(3040,5120,.48);pitch=-.49;c.rotation.x=pitch;dirty=true}
+chooseFinish(0)
 let tour=null,flying=false,drag,free=false,locked=()=>document.pointerLockElement===can
 function hint(){
  if(view<2)return
@@ -748,4 +784,5 @@ function drawAK(now){
  r.autoClear=false;r.clearDepth();r.render(layer,cam);r.autoClear=true
 }
 if(armed){$('ak').textContent='Убрать АК · G';go(4000,7950,-1.57)}
+if(new URLSearchParams(location.search).has('kitchen')){$('studio').open=true;$('showKitchen').click()}
 frame(0)
