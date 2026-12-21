@@ -437,7 +437,7 @@ box(4284,55,11840,4,2530,590,0xaac2c5)
 }
 let startWall=group.children.length;function wall(x,z,end,vertical=false,gaps=[],th=100){
 const deep=gaps.some(g=>g[2])||vertical&&x<100&&z===j
-const dir=(vertical?x===X||x===E:z===n)?-1:1
+const dir=(vertical?x===X||x===E||(x===C&&z===l&&deep):z===n)?-1:1
 const face=(vertical?x:z)+dir*th/2
 let prev=vertical?z:x
 function layer(a,b,base,h,near,far,color){
