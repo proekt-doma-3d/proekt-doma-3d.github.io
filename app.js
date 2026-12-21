@@ -672,5 +672,80 @@ if(view>=2){
  }
  }
 }
-if(dirty){r.render(scene,c);dirty=false}}
+if(dirty){r.render(scene,c);if(armed&&view>=2&&mode)drawAK(now);dirty=false}}
+
+let armed=new URLSearchParams(location.search).has('ak'),rig
+function toggleAK(){
+ armed=!armed;dirty=true
+ $('ak').textContent=armed?'Убрать АК · G':'АК · G'
+}
+$('ak').onclick=toggleAK
+addEventListener('keydown',e=>{if(e.code==='KeyG'&&!e.repeat&&!e.ctrlKey&&!e.metaKey&&view>=2&&mode)toggleAK()})
+function makeAK(){
+ const layer=new T.Scene,cam=new T.PerspectiveCamera(54,1,.01,4),g=new T.Group
+ const sun=new T.DirectionalLight(0xfff0da,2.3);sun.position.set(-3,6,2)
+ layer.add(g,sun,new T.HemisphereLight(0xe4efff,0x94897c,1.65))
+ const mat=(color,metalness=.1,roughness=.53)=>new T.MeshStandardMaterial({color,metalness,roughness})
+ const iron=mat(0x30353d,.52,.33),edge=mat(0x555961,.47,.3),black=mat(0x14171c),glove=mat(0x292a29),cloth=mat(0x41463b),leather=mat(0x484742)
+ const canvas=document.createElement('canvas');canvas.width=canvas.height=256
+ const ctx=canvas.getContext('2d')
+ ctx.fillStyle='#aa5026';ctx.fillRect(0,0,256,256)
+ for(let i=0;i<800;i++){
+ ctx.strokeStyle=i%3?'#3e120e26':'#ffb45135';ctx.beginPath()
+ for(let j=0;j<=256;j+=4)ctx.lineTo(j,i%256+4*Math.sin(j/45+i*.07)+Math.random())
+ ctx.stroke()}
+ const wood=mat(0xffffff,0,.36);wood.map=new T.CanvasTexture(canvas);wood.map.colorSpace=T.SRGBColorSpace
+ function mesh(geo,m,x,y,z){const obj=new T.Mesh(geo,m);obj.position.set(x,y,z);g.add(obj);return obj}
+ const box=(m,x,y,z,w,h,d)=>mesh(new T.BoxGeometry(w,h,d),m,x,y,z)
+ const tube=(m,x,y,z,r,d)=>{let a=mesh(new T.CylinderGeometry(r,r,d,24),m,x,y,z);a.rotation.x=Math.PI/2;return a}
+ const oval=(m,x,y,z,w,h,d)=>{let a=mesh(new T.SphereGeometry(1,20,14),m,x,y,z);a.scale.set(w,h,d);return a}
+ box(iron,0,0,0,.058,.068,.30)
+ tube(iron,0,.03,.01,.029,.27)
+ for(let z of [-.09,-.08,.022,.032,.108])tube(edge,0,.03,z,.0296,.003)
+ for(let z of [-.117,-.098,.089,.111])oval(edge,-.03,.005,z,.003,.005,.005)
+ box(black,-.03,.017,.007,.003,.009,.112)
+ box(iron,0,.039,-.15,.048,.042,.08)
+ box(edge,0,.063,-.143,.029,.006,.085)
+ for(let s of [-1,1])box(black,s*.012,.07,-.105,.013,.012,.014)
+ tube(iron,0,.005,-.405,.012,.48)
+ tube(wood,0,-.004,-.265,.034,.174)
+ tube(wood,0,.037,-.262,.022,.152)
+ for(let z of [-.206,-.245,-.284,-.323])box(black,0,.022,z,.053,.009,.022)
+ for(let z of [-.18,-.348]){tube(iron,0,0,z,.035,.012);tube(iron,0,.037,z,.024,.012)}
+ tube(iron,0,.037,-.394,.014,.094)
+ tube(iron,0,.022,-.451,.013,.056).rotation.x=2.24
+ for(let z of [-.47,-.569,-.63])tube(iron,0,.005,z,.017,.033)
+ box(iron,0,.031,-.57,.017,.053,.023)
+ mesh(new T.TorusGeometry(.016,.0035,10,28),black,0,.065,-.57)
+ box(black,0,.058,-.57,.003,.017,.005)
+ for(let i=0;i<17;i++){
+ let y=-.043-i*.012,z=-.09-i*i*.00032
+ box(black,0,y,z,.044,.017,.086).rotation.x=i*.045
+ for(let j=-1;j<=1;j++)box(iron,-.022,y,z+j*.016,.004,.016,.006)
+ }
+ box(wood,0,-.078,.069,.04,.109,.045).rotation.x=.22
+ function limb(m,a,b,r1,r2){
+ let u=new T.Vector3(...a),v=new T.Vector3(...b),p=u.clone().lerp(v,.5)
+ let o=mesh(new T.CylinderGeometry(r2,r1,u.distanceTo(v),24),m,p.x,p.y,p.z)
+ o.quaternion.setFromUnitVectors(new T.Vector3(0,1,0),v.sub(u).normalize())}
+ limb(cloth,[-.37,-.29,.05],[-.077,-.073,-.226],.085,.057)
+ limb(black,[-.108,-.096,-.198],[-.068,-.066,-.237],.063,.055)
+ oval(glove,-.044,-.043,-.25,.057,.044,.069)
+ for(let i=0;i<4;i++)oval(glove,.029,-.024,-.3+i*.024,.022,.037,.014)
+ oval(glove,-.045,.001,-.257,.02,.023,.065).rotation.x=.41
+ oval(leather,-.062,.003,-.261,.005,.013,.036).rotation.x=.41
+ oval(glove,.025,-.065,.079,.059,.055,.06)
+ limb(cloth,[.044,-.09,.108],[.23,-.24,.23],.055,.084)
+ return {layer,cam,g}
+}
+function drawAK(now){
+ const {layer,cam,g}=rig??=makeAK()
+ cam.aspect=c.aspect;cam.updateProjectionMatrix()
+ const moving=keys.KeyW||keys.KeyA||keys.KeyS||keys.KeyD||tour
+ const t=now*.009,b=moving?.006:0
+ g.position.set(.165*Math.min(1,cam.aspect)+b*Math.sin(t),-.166+b*Math.sin(t*2),-.406)
+ g.rotation.set(.053,.151*Math.min(1,cam.aspect),-.09+b*2*Math.cos(t))
+ r.autoClear=false;r.clearDepth();r.render(layer,cam);r.autoClear=true
+}
+if(armed){$('ak').textContent='Убрать АК · G';go(4000,7950,-1.57)}
 frame(0)
