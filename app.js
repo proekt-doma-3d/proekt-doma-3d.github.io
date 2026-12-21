@@ -363,6 +363,7 @@ if(z<0){box(4500,0,edge,600,1414,580,col);box(4500,1414,-670,600,36,500,white);b
 for(let x of [-230,9330])for(let [z,d] of [[-260,5710],[5450,3890]]){
 let p=z+d*.54
 let edge=x<0?-720:x
+if(x===9330&&z===5450){box(edge,0,z,580,2050,d,col);continue}
 box(edge,0,z,580,2050,p-z,col);box(edge,0,p+570,580,2050,z+d-p-570,col)
 box(edge,0,p,580,1414,570,col);box(edge+(x<0?80:0),1414,p,500,36,570,white);box(edge+(x<0?0:500),1450,p,80,600,570,0x93bdcb)}
 
