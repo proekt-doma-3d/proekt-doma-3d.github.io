@@ -251,6 +251,7 @@ $('order').textContent='От ванны: слева '+(swap?'унитаз, сп�
 
 
 }
+let coldOpen=false,hotOpen=false
 let furnished=true
 const opt=id=>$(id).selectedIndex
 function layout(f){
@@ -314,10 +315,51 @@ box(x,0,z,600,side?1500:2850,600,oak)
 for(let [y,h] of [[455,590],[1060,380]]){
 box(x+(side?600:0),y,z+(side?0:600),side?15:590,h,side?590:15,ink)
 box(x+(side?615:0),y+h-90,z+(side?0:615),side?20:580,22,side?580:20,metal)}}
-if(type)oven(55,2280,true)
-for(let i=0;i<2;i++){
-if(!type&&!i)continue;let w=(3640-end)/2
-box(end+i*w,0,55,w-6,type==1?1920:2850,type==1?725:600,type==1?0x767d80:ink)}
+if(type){
+ // The tall unit faces into the kitchen, beside the sink.
+ box(55,0,2280,575,1500,600,oak)
+ box(630,0,2280,25,1500,20,oak);box(630,0,2860,25,1500,20,oak)
+ box(630,75,2302,24,370,556,0x485052)
+ box(630,1445,2300,25,55,560,oak)
+ box(633,450,2300,14,595,560,ink)
+ for(let y of [530,675,820])box(648,y,2330,4,9,500,0x939392)
+ function face(y,h,open){
+  let base=group;group=new T.Group;base.add(group);group.position.set(654,level+y,2580)
+  group.rotation.z=open?-Math.PI/2:0
+  let part=(x,b,z,w,H,d,color)=>box(x,b-level,z,w,H,d,color)
+  part(0,0,-279,24,h,558,0x181b1e)
+  part(24,28,-245,4,h-95,490,0x38434a)
+  part(28,45,-224,3,h-137,448,0x21282e)
+  for(let z of [-219,200])part(25,h-49,z,32,14,16,metal)
+  part(55,h-52,-219,14,20,434,0xcac6bd);group=base
+ }
+ face(455,495,hotOpen);face(1060,380,false)
+ box(654,954,2302,23,90,556,ink)
+ for(let z of [2392,2768]){let knob=obj(new T.CylinderGeometry(23,23,20,28),0xa6a7a5,688,997,z);knob.rotation.z=Math.PI/2}
+ box(679,987,2540,3,18,80,0x92b5be)
+}
+
+if(type===1){
+ box(2690,0,55,950,1920,650,0x41494e)
+ box(2710,76,705,910,1790,9,0xc2cbca)
+ for(let y=240;y<1800;y+=300)box(2710,y,714,910,18,14,0x818e94)
+ box(3120,76,714,32,1790,14,ink)
+ for(let left of [true,false]){
+  let base=group;group=new T.Group;base.add(group)
+  group.position.set(left?2690:3640,0,730)
+  group.rotation.y=coldOpen?(left?-1:1)*Math.PI/2:0
+  let w=left?443:501,x=left?0:-w
+  box(x,45,-2,w,1875,52,0x747c80)
+  box(x+3,49,50,w-6,1867,3,0x82898d)
+  let hx=left?w-45:27
+  for(let h of [695,1420])box(hx,h,53,18,20,31,ink)
+  box(hx,695,83,18,745,16,0x33393b)
+  if(left){box(123,1230,54,170,215,5,ink);box(155,1390,59,103,7,2,0xa7d7de)}
+  group=base
+ }
+}else for(let i=0;i<2;i++){
+ if(!type&&!i)continue;let w=(3640-end)/2
+ box(end+i*w,0,55,w-6,2850,600,ink)}
 if(!type)oven(2440,55,false)
 let grey=0x485052
 for(let i=0;i<4;i++){let w=(tower-55)/4;box(55+i*w,0,55,w-5,875,600,grey);box(55+i*w,1560,55,w-5,1290,365,oak)}
@@ -571,7 +613,26 @@ for(const id of ['palette','stoneTone','format','rotateTile'])$(id).onchange=()=
 }
 $('va').onclick=()=>chooseFinish(0)
 $('vb').onclick=()=>chooseFinish(1)
-$('showKitchen').onclick=()=>{go(3040,5120,.48);pitch=-.49;c.rotation.x=pitch;dirty=true}
+function kitchenView(x,z,angle,tilt){
+ furnished=true;$('furn').textContent='Убрать мебель';go(x,z,angle);pitch=tilt;c.rotation.x=pitch;dirty=true;kitInfo()
+}
+function kitInfo(){
+ const pair=opt('fridge')===1
+ $('openCold').disabled=!pair;$('openHot').disabled=!opt('fridge')
+ $('openCold').textContent=coldOpen?'Закрыть холодильник':'Открыть холодильник'
+ $('openHot').textContent=hotOpen?'Закрыть духовку':'Открыть духовку'
+ $('clearance').textContent=pair?'Эскиз · 950 × 725 × 1920 мм. '+(opt('island')?'Полуостров убран.':coldOpen?'До полуострова от края створки при 90° ≈ 69 см.':'До полуострова от фасада ≈ 114 см, без ручек.')+' У стены 59 мм. Сверить с паспортом.':'Выберите двойной холодильник для проверки прохода.'
+}
+$('showKitchen').onclick=()=>kitchenView(2920,5110,.41,-.27)
+$('sinkView').onclick=()=>kitchenView(2150,2990,1.02,-.36)
+$('coldView').onclick=()=>kitchenView(2450,1890,-.56,-.52)
+function planKit(i){$('fridge').selectedIndex=i;coldOpen=hotOpen=false;$('showKitchen').click()}
+$('pair').onclick=()=>planKit(1);$('single').onclick=()=>planKit(0)
+$('fridge').onchange=()=>{coldOpen=hotOpen=false;refresh();kitInfo()}
+$('island').onchange=()=>{refresh();kitInfo()}
+$('openCold').onclick=()=>{coldOpen=!coldOpen;refresh();kitInfo()}
+$('openHot').onclick=()=>{hotOpen=!hotOpen;refresh();kitInfo()}
+kitInfo()
 chooseFinish(0)
 let tour=null,flying=false,drag,free=false,locked=()=>document.pointerLockElement===can
 function hint(){
@@ -784,5 +845,5 @@ function drawAK(now){
  r.autoClear=false;r.clearDepth();r.render(layer,cam);r.autoClear=true
 }
 if(armed){$('ak').textContent='Убрать АК · G';go(4000,7950,-1.57)}
-if(new URLSearchParams(location.search).has('kitchen')){$('studio').open=true;$('showKitchen').click()}
+if(new URLSearchParams(location.search).has('kitchen')){$('studio').open=true;planKit(new URLSearchParams(location.search).has('double')?1:0)}
 frame(0)
