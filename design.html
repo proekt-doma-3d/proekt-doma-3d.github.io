@@ -1,0 +1,21 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Дом 23 · Кухня</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#191a17;color:#faf6ee;font:15px system-ui}main{max-width:1450px;margin:auto;padding:20px 4vw}header,footer,nav,.tone{display:flex;align-items:center;gap:12px;flex-wrap:wrap}header,footer{justify-content:space-between}small{font-size:11px;letter-spacing:2px;color:#dac5aa}h1{font:normal clamp(27px,4vw,47px) Georgia;margin:5px 0}a,button{background:#32332f;color:inherit;text-decoration:none;padding:11px 17px;border:none;border-radius:30px;font:inherit;cursor:pointer}button[aria-pressed=true],a{color:#20211c;background:#f2e7d6}figure{position:relative;margin:16px auto;width:min(100%,95vh);overflow:hidden;border-radius:12px}img{display:block;width:100%}#sun,#split{position:absolute;inset:0}#split{cursor:ew-resize;opacity:0;width:100%;height:100%;margin:0;touch-action:pan-y}#line{position:absolute;top:0;height:100%;width:2px;background:#fff;pointer-events:none}#line:after{content:'↔';position:absolute;top:50%;transform:translate(-50%,-50%);background:#fff;color:#222;border-radius:50%;padding:8px 11px}figure:focus-within{outline:2px solid #e1c59e}nav{justify-content:center;gap:6px}footer{margin-top:19px;border-top:1px solid #474842;padding-top:16px;color:#cfcac1;font-size:13px}.tone i{border-radius:50%;width:18px;height:18px}p{margin:0;max-width:530px} @media(max-width:650px){button,a{font-size:13px;padding:10px 12px}.tone{gap:7px}main{padding-top:16px}}
+</style>
+<main><header><div><small>ДОМ 23　/　01</small><h1>Кухня-столовая</h1></div><a href="./?kitchen&double" id="walk">Прогулка в 3D →</a></header>
+<figure><img src="dusk.webp" alt="Вечерняя подсветка кухни"><img id="sun" src="day.webp" alt="Дневной свет в кухне с дубовыми фасадами"><div id="line" hidden></div><input id="split" type="range" min="0" max="100" value="100" aria-label="Слева день, справа вечер"></figure>
+<nav><button>День</button><button>Сравнить</button><button>Вечер</button></nav>
+<footer><div class="tone"><i style="background:#bb8653"></i>Дуб<i style="background:#777963"></i>Шалфей<i style="background:#e2d4bd"></i>Кремовый камень</div><p>Визуальная концепция. Потяни за изображение, чтобы сравнить освещение. Размеры и открывание техники проверяй в 3D.</p></footer></main>
+<script>
+const slider=document.querySelector('#split'),bar=document.querySelector('#line'),buttons=[...document.querySelectorAll('button')]
+function show(n){
+ slider.value=n
+ document.querySelector('#sun').style.clipPath='inset(0 '+(100-n)+'% 0 0)'
+ bar.hidden=n===0||n===100;bar.style.left=n+'%'
+ buttons.forEach((b,i)=>b.setAttribute('aria-pressed',i===(n===100?0:n===0?2:1)))
+ document.querySelector('#walk').href='./?kitchen&double'+(n<50?'&evening':'')
+}
+slider.oninput=()=>show(+slider.value)
+buttons.forEach((b,i)=>b.onclick=()=>show([100,50,0][i]))
+show(location.search.includes('evening')?0:100)
+</script></html>
