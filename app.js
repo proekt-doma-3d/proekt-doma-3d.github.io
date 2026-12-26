@@ -1,3 +1,5 @@
+import {illuminate,edge,meter,quartz} from './kitchen.js?v=21'
+let premium=new URLSearchParams(location.search).has('studio'),hq=false
 import {editor} from './palette.js?v=20'
 import {texture,sky as skyDome,garden} from './atmos.js?v=19'
 import * as T from 'three'
@@ -21,13 +23,29 @@ function coat(a,zone){
  const m=a.material, color=finishes.value[zone],kind=finishes.value[zone+1]
  m.color.set(color)
  m.map=['oak','stone'].includes(kind)?texture(kind):null
+ if(hq&&kind==='stone')m.map=quartz()
  if(kind==='oak')m.color.multiply(new T.Color(1.35,1.56,1.86))
  m.roughness=({oak:.44,stone:.23,metal:.29,matte:.76,gloss:.095})[kind]
  m.metalness=kind==='metal'?.44:0
+ if(hq&&kind==='oak'){m.bumpMap=m.map;m.bumpScale=.38}
+ else if(hq){m.bumpMap=null}
  m.needsUpdate=true
  return a
 }
-function panel(zone,...dims){return coat(box(...dims,0xffffff),zone)}
+function panel(zone,...dims){
+ const a=box(...dims,0xffffff)
+ if(hq){
+ a.geometry.dispose();a.geometry=edge(...dims.slice(3))
+ if(zone===4){
+  const g=a.geometry.attributes,p=g.position,n=g.normal
+  for(let i=0;i<p.count;i++){
+   const [x,y,z]=[p.getX(i)+a.position.x,p.getY(i)+a.position.y,p.getZ(i)+a.position.z]
+   g.uv.setXY(i,(Math.abs(n.getX(i))>.55?z:x)/1740,(Math.abs(n.getY(i))>.55?z:y)/1740)
+  }
+ }
+}
+ return coat(a,zone)
+}
 let outside=false, tone=kFinishes[0][0], sensitivity=.00086
 o.rotateSpeed=.43
 function silk(){
@@ -230,12 +248,16 @@ l.lastChild.oninput=e=>{l.querySelector('output').textContent=q[k]=+e.target.val
 $('curtain').onclick=()=>{q.closed=!q.closed;refresh()}
 upControls()
 function build(){
+hq=premium&&!outside&&mode===3&&view>=2
+$('real').textContent=premium?'Вернуть базовый вид':'Свет и детали'
+$('real').className=premium?'on':''
+
 dirty=true;scene.traverse(a=>{a.shadow?.dispose();a.geometry?.dispose();a.material?.dispose()});scene.clear();group=new T.Group;scene.add(group);level=0;part=[]
 scene.fog=null;scene.background=new T.Color(night?0x28333b:0xe7edea)
 let sun=new T.DirectionalLight(night?0xffcd94:0xfff4e3,night?(outside?.62:.45):1.66);sun.position.set(4,8,4);scene.add(sun,new T.HemisphereLight(night?(outside?0x8cacff:0xffe6c9):0xfffaff,0xc0b8b2,night?(outside?.45:.76):1.52))
 if(view>=2&&mode===3){
  for(let [x,y,z,power,color] of [[1550,1470,370,310000,0xffd69a],[1140,1580,4100,610000,0xffcb83],[660,1860,1440,night?100000:1700000,0xe1ecff]]){
- let light=new T.PointLight(color,power,2600,2);light.position.set(x,y,z);scene.add(light)}
+ let light=new T.PointLight(color,hq&&x===1550?0:power,2600,2);light.position.set(x,y,z);scene.add(light)}
 
  for(let [x,y,z] of [[1670,2450,2080],[4480,2380,8050],[6700,2400,2730],[2500,5350,2600],[6600,5350,2630]]){
  let light=new T.PointLight(0xffdfb5,night?2300000:1140000,3700,2);light.position.set(x,y,z);scene.add(light)}
@@ -253,7 +275,7 @@ if(outside){
 if(up)return upstairs(true)
 if(mode===5)return basement()
 if(mode===3){level=-2250;basement();level=0}
-if(mode){if(mode!=2)floor(false);if(mode>=2){level=mode==3?2950:0;floor(true);let root=group;group=new T.Group;root.add(group);group.position.set(45,0,6000);upstairs(false);group=root}if(mode==2)return;level=0;let room=new T.Group;group.add(room);group=room;group.position.set(44,0,5952)}
+if(mode){if(mode!=2)floor(false);if(mode>=2){level=mode==3?2950:0;floor(true);let root=group;group=new T.Group;root.add(group);group.position.set(45,0,6000);upstairs(false);group=root}if(mode==2)return;level=0;let room=new T.Group;group.add(room);group=room;group.position.set(44,0,5952);if(hq)illuminate(scene,r,sun,night)}
 const W=2357,L=3698,H=2960,{p,h,w,s,b,d,a,e,t,u,swap}=m,mid=p+h/2,start=mid+s-w/2,wood=[0xb8926b,0x755043,0x495252][$('style').selectedIndex],wall=0xe6ded3
 if(!mode){box(0,-90,0,W,90,L,0xaaa49b)
 for(let x=0;x<W;x+=600)for(let z=0;z<L;z+=1200)box(x,-4,z,Math.min(W-x,598),6,Math.min(L-z,1198),stone)
@@ -385,18 +407,26 @@ if(type){
  oven(2440,55,false)
  panel(0,3040,0,55,595,2850,600)
 }
-for(let i=1;i<4;i++)box(55+i*(tower-55)/4-5,1560,414,5,1290,5,0x4c3326)
+if(!hq)for(let i=1;i<4;i++)box(55+i*(tower-55)/4-5,1560,414,5,1290,5,0x4c3326)
 for(let i=0;i<4;i++)box(65+i*(tower-55)/4,1570,422,(tower-55)/4-25,10,8,0x624732)
 for(let i=0;i<3;i++)box(661,793,751+i*540,12,10,340,metal)
 if(!opt("island"))for(let x of [2470,2960,3420]){
  obj(new T.CylinderGeometry(106,122,26,40),0x6a513e,x,941,2280)
- obj(new T.CylinderGeometry(82,88,105,40),0xd6c6af,x,1006,2280)
- obj(new T.CylinderGeometry(73,73,3,40),0x42281b,x,1059,2280)
+ if(hq){
+  const points=[[0,0],[61,0],[71,4],[76,12],[82,86],[83,101],[81,105],[77,105],[76,95],[71,12],[0,12]].map(([r,h])=>new T.Vector2(r,h))
+  obj(new T.LatheGeometry(points,48),0xe8dbc7,x,954,2280).material.roughness=.22
+ }else obj(new T.CylinderGeometry(82,88,105,40),0xd6c6af,x,1006,2280)
+ obj(new T.CylinderGeometry(73,73,3,40),0x42281b,x,hq?1045:1059,2280)
  obj(new T.TorusGeometry(32,8,8,24),0xd6c6af,x+88,1003,2280)
 }
 
-panel(4,660,920,52,tower-660,625,15)
-for(let x of [1060,1340,2060,2330]){
+panel(4,hq?55:660,920,52,tower-(hq?55:660),625,15)
+if(hq){
+ for(let x of [1150,1440])for(let z of [292,505]){
+  obj(new T.TorusGeometry(87,1.6,6,56),0x777777,x,934,z).rotation.x=Math.PI/2
+ }
+ for(let x=1230;x<1380;x+=21)box(x,933,592,11,1,2,0xd3c9b3)
+}else for(let x of [1060,1340,2060,2330]){
  let q=obj(new T.CylinderGeometry(x<1200?101:86,x<1200?101:86,4,36),0x494e51,x<1600?x:x-980,934,x<1600?304:507)
 }
 for(let x of [725,1810]){
@@ -415,26 +445,72 @@ obj(new T.CylinderGeometry(64,106,210,32),0xb89577,1135,865,4140)
 for(let i=0;i<19;i++){let a=i*2.4;let leaf=oval(1135+Math.cos(a)*86,1060+i%5*24,4140+Math.sin(a)*86,64,207,54,i%2?0x65774c:0x43583b);leaf.rotation.z=Math.cos(a);leaf.rotation.x=Math.sin(a)}
 contact(740,3460,805,1400,6);if(!opt("island"))contact(2240,1920,1405,750,6)
 
+if(hq){
+ const w=(tower-55)/4
+ box(55,0,55,tower-55,865,538,0x443933)
+ box(55,85,55,tower-55,790,573,0x493f35)
+ for(let i=0;i<4;i++){
+  const x=55+i*w
+  for(const [y,h] of [[88,278],[373,272],[653,209]])panel(0,x,y,629,w-4,h,24)
+  panel(2,x,1560,55,w-4,1254,365)
+  box(x,1561,420,w-5,6,3,metal)
+ }
+ for(let [x,z,len] of [[60,594,tower-60],[end+12,614,3615-end]]){
+  box(x,67,z,len,7,9,0xffddb4).material.emissive.setHex(0xffcf85)
+ }
+ box(55,0,655,520,870,1620,0x433934)
+ box(55,86,655,573,789,1620,0x493e37)
+ for(let i=0;i<3;i++)panel(0,629,88,655+i*540,24,777,535)
+ for(let z of [655,1585])panel(4,0,875,z,655,45,z===655?315:690)
+ for(let [x,w] of [[0,110],[520,135]])panel(4,x,875,970,w,45,615)
+ const basin=0x343737
+ box(110,746,970,410,8,615,basin)
+ for(let x of [110,513])box(x,750,970,7,170,615,basin)
+ for(let z of [970,1578])box(110,750,z,410,170,7,basin)
+ obj(new T.CylinderGeometry(43,43,5,36),metal,315,755,1280)
+ const tap=new T.CatmullRomCurve3([[565,920],[565,1160],[542,1234],[465,1265],[389,1234],[365,1160]].map(([x,y])=>new T.Vector3(x,y,1280)))
+ obj(new T.TubeGeometry(tap,36,13,16,false),metal,0,0,0)
+ obj(new T.CylinderGeometry(18,18,55,24),metal,365,1140,1280)
+ obj(new T.CylinderGeometry(26,26,125,24),metal,565,982,1280)
+ box(561,986,1302,9,100,28,metal)
+ for(let x of [2470,2960,3420])contact(x-108,2172,216,216,926)
+ for(let x of [1950,2100,2250])contact(x-70,230,140,140,922)
+}else{
 for(let i=0;i<4;i++){let w=(tower-55)/4;panel(0,55+i*w,0,55,w-5,875,600);panel(2,55+i*w,1560,55,w-5,1290,365)}
-panel(4,55,875,55,tower-55,45,600)
-box(998,920,180,610,12,430,ink)
+
 for(let i=0;i<3;i++)panel(0,55,0,655+i*540,600,875,535)
 panel(4,0,875,655,655,45,1620);box(110,920,970,410,12,615,0x899d99)
 box(500,930,1280,35,300,35,metal);box(360,1200,1280,165,30,35,metal)
+}
+panel(4,55,875,55,tower-55,45,600)
+box(998,920,180,610,12,430,ink).material.roughness=.12
 {let root=group;group=new T.Group;root.add(group);group.position.set(720,0,3050);group.rotation.y=-Math.PI/2;couch(0,0,2250,650,3);group=root}
 pendant(1140,3860,1600);pendant(1140,4430,1510)
 box(55,1548,404,tower-55,12,16,0xffe6bf).material.emissive.setHex(0xe8c290)
-for(let i=0;i<4;i++)for(let y of [265,565])box(55+i*(tower-55)/4,y,655,(tower-55)/4-5,6,3,ink)
+if(!hq)for(let i=0;i<4;i++)for(let y of [265,565])box(55+i*(tower-55)/4,y,655,(tower-55)/4-5,6,3,ink)
 
 box(740,715,3460,805,42,1400,linen);box(1040,0,3970,200,715,390,oak)
 for(let z of [3540,4310]){
 for(let a of [1640,1990])for(let b of [z+32,z+380])box(a,0,b,22,430,22,metal)
-box(1610,410,z,455,65,440,0x756050);oval(2030,643,z+220,95,436,470,0x756050)}
+if(hq){
+ const pad=box(1610,410,z,455,78,440,0xc0ad98)
+ pad.material.map=finish('cloth')
+ const back=box(2000,454,z-10,81,420,460,0xc0ad98)
+ back.rotation.z=-.1;back.material.map=pad.material.map
+}else{box(1610,410,z,455,65,440,0x756050);oval(2030,643,z+220,95,436,470,0x756050)}}
 if(!opt('island')){panel(4,2240,880,1920,1405,45,750);panel(4,2240,0,1920,48,880,750)}
 if(!hidden&&!opt('walls')||!hidden&&view>=2){
 box(3617,1180,3480,32,623,1107,0x151719)
 box(3614,1192,3492,3,599,1083,0x263342)}
-if(opt("door")&&!document.body.classList.contains("movie"))box(2630,0,5660,887,2200,45,oak)
+if(opt("door")&&!document.body.classList.contains("movie")){
+ box(2630,0,5660,887,2200,45,oak)
+ if(hq){
+  for(const x of [2560,3519])box(x,0,5415,70,2260,20,oak)
+  box(2560,2200,5415,1029,60,20,oak)
+  box(3410,970,5595,26,56,70,metal)
+  box(3300,986,5582,136,18,24,metal)
+ }
+}
 box(2840,1,6720,2250,10,2020,0xe5ddd0)
 couch(2550,8838,1890,780,3)
 obj(new T.CylinderGeometry(240,240,415,48),oak,3790,220,8110)
@@ -519,7 +595,7 @@ if(!f&&a===x&&b===z){
  const width=Math.min(w,u-i)-3,depth=Math.min(d,v-q)-3
  if(width<=0||depth<=0)continue
  const tile=box(i,-4,q,width,4,depth,[0xe0d1bb,0xf4f1ee,0x66696b][color])
- tile.material.map=texture('stone')
+ tile.material.map=hq?quartz():texture('stone')
  tile.material.color.multiplyScalar(.95+.05*Math.sin(i*.17+q*.27))
  tile.material.roughness=.68
  }
@@ -899,6 +975,14 @@ function drawAK(now){
  r.autoClear=false;r.clearDepth();r.render(layer,cam);r.autoClear=true
 }
 if(armed){$('ak').textContent='Убрать АК · G';go(4000,7950,-1.57)}
+meter(r,()=>dirty=true)
+$('worktop').onclick=()=>kitchenView(1730,2400,.47,-.32)
+$('real').onclick=()=>{
+ premium=!premium
+ if(mode!==3||view<2||outside)$('showKitchen').click()
+ else refresh()
+ $('score').textContent='Тест перерисовывает текущий вид 4,5 секунды.'
+}
 const params=new URLSearchParams(location.search)
 if(params.has('evening')){$('light').click()}
 if(params.has('street')){mode=3;up=false;view=0;render(true)}
@@ -916,5 +1000,22 @@ function roomLight(shader){
  float side=mix(corner.x,corner.y,wn.x);
  float fade=.77+.23*smoothstep(0.,440.,side);
  outgoingLight*=mix(ao,1.,wn.y)*fade;
+ ${hq?`
+ if(roomPos.x<3700.&&roomPos.z<5435.&&roomPos.y<2860.){
+  vec3 P=roomPos;
+  float dz=max(0.,P.z-69.);
+  float under=max(0.,1550.-P.y);
+  float strip=smoothstep(0.,180.,P.x)*(1.-smoothstep(${opt('fridge')===1?'2550.,2750.':'2310.,2500.'},P.x));
+  strip*=smoothstep(890.,940.,P.y)*(1.-smoothstep(1540.,1555.,P.y));
+  float pool=(1.-smoothstep(440.,850.,P.z))*exp(-under*.003-dz*.0033)*(wn.z+.38)+wn.y*.12*exp(-abs(P.z-350.)*.003);
+  outgoingLight+=strip*pool*diffuseColor.rgb*vec3(.69,.46,.24);
+  
+  float toe=max(0.,min(P.x-590.,P.z-590.));
+  if(P.y<5.){
+   outgoingLight*=.44+.56*smoothstep(0.,235.,toe);
+   outgoingLight+=vec3(.48,.25,.085)*exp(-abs(P.z-640.)*.009);
+  }
+  outgoingLight*=1.-.26*wn.z*(1.-smoothstep(0.,110.,abs(P.y-1545.)))*(1.-smoothstep(80.,415.,P.z));
+ }`:''}
  #include <opaque_fragment>`)
 }
