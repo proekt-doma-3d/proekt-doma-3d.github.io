@@ -1,0 +1,6 @@
+mesh*.bin
+*.f32
+trace
+trace.exe
+charts.txt
+__pycache__/
