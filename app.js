@@ -1,3 +1,4 @@
+import {editor} from './palette.js?v=20'
 import {texture,sky as skyDome,garden} from './atmos.js?v=19'
 import * as T from 'three'
 import {OrbitControls} from './examples/jsm/controls/OrbitControls.js'
@@ -13,6 +14,20 @@ try{
  const saved=JSON.parse(localStorage.getItem('kitchen17'))
  if(saved?.length===2&&saved.every(a=>Array.isArray(a)&&[0,1,2].includes(a[0])&&[0,1,2].includes(a[1])&&[0,1,2,3].includes(a[2])&&typeof a[3]==='boolean'))kFinishes=saved
 }catch{}
+const finishes=editor($('finishes'),()=>{scene.traverse(a=>{if(a.userData.zone!=null)coat(a,a.userData.zone)});dirty=true;photoLink()})
+function photoLink(){$('photoLink').href='./design.html?finish='+finishes.query()+(night?'&evening':'')}
+function coat(a,zone){
+ a.userData.zone=zone
+ const m=a.material, color=finishes.value[zone],kind=finishes.value[zone+1]
+ m.color.set(color)
+ m.map=['oak','stone'].includes(kind)?texture(kind):null
+ if(kind==='oak')m.color.multiply(new T.Color(1.35,1.56,1.86))
+ m.roughness=({oak:.44,stone:.23,metal:.29,matte:.76,gloss:.095})[kind]
+ m.metalness=kind==='metal'?.44:0
+ m.needsUpdate=true
+ return a
+}
+function panel(zone,...dims){return coat(box(...dims,0xffffff),zone)}
 let outside=false, tone=kFinishes[0][0], sensitivity=.00086
 o.rotateSpeed=.43
 function silk(){
@@ -327,10 +342,10 @@ box(x+(side?600:0),y,z+(side?0:600),side?15:590,h,side?590:15,ink)
 box(x+(side?615:0),y+h-90,z+(side?0:615),side?20:580,22,side?580:20,metal)}}
 if(type){
  // The tall unit faces into the kitchen, beside the sink.
- box(55,0,2280,575,1500,600,oak)
- box(630,0,2280,25,1500,20,oak);box(630,0,2860,25,1500,20,oak)
- box(630,75,2302,24,370,556,0x485052)
- box(630,1445,2300,25,55,560,oak)
+ panel(2,55,0,2280,575,1500,600)
+ panel(2,630,0,2280,25,1500,20);panel(2,630,0,2860,25,1500,20)
+ panel(2,630,75,2302,24,370,556)
+ panel(2,630,1445,2300,25,55,560)
  box(633,450,2300,14,595,560,ink)
  for(let y of [530,675,820])box(648,y,2330,4,9,500,0x939392)
  function face(y,h,open){
@@ -349,29 +364,27 @@ if(type){
  box(679,987,2540,3,18,80,0x92b5be)
 }
 
-if(type===1){
- box(2690,0,55,950,1920,650,0x41494e)
- box(2710,76,705,910,1790,9,0xc2cbca)
- for(let y=240;y<1800;y+=300)box(2710,y,714,910,18,14,0x818e94)
- box(3120,76,714,32,1790,14,ink)
+if(type){
+ const width=3640-end,half=width/2
+ box(end,0,55,width,2850,551,0x393532)
+ box(end+16,80,607,width-32,1830,5,0xd4dbdd)
+ for(let y=240;y<1800;y+=300)box(end+16,y,612,width-32,18,14,0x929ca2)
+ if(type===2)box(end+half-17,80,612,34,1830,18,ink)
+ panel(0,end,0,55,14,2850,575)
  for(let left of [true,false]){
+  const w=half-4
+  panel(0,(left?end:end+half)+2,1930,630,w,918,25)
   let base=group;group=new T.Group;base.add(group)
-  group.position.set(left?2690:3640,0,730)
+  group.position.set(left?end+2:3638,0,630)
   group.rotation.y=coldOpen?(left?-1:1)*Math.PI/2:0
-  let w=left?443:501,x=left?0:-w
-  box(x,45,-2,w,1875,52,0x747c80)
-  box(x+3,49,50,w-6,1867,3,0x82898d)
-  let hx=left?w-45:27
-  for(let h of [695,1420])box(hx,h,53,18,20,31,ink)
-  box(hx,695,83,18,745,16,0x33393b)
-  if(left){box(123,1230,54,170,215,5,ink);box(155,1390,59,103,7,2,0xa7d7de)}
+  panel(0,left?0:-w,65,0,w,1860,25)
+  box(left?w-36:24,670,25,12,730,24,metal)
   group=base
  }
-}else for(let i=0;i<2;i++){
- if(!type&&!i)continue;let w=(3640-end)/2
- box(end+i*w,0,55,w-6,2850,600,ink)}
-if(!type)oven(2440,55,false)
-let grey=0x485052
+}else{
+ oven(2440,55,false)
+ panel(0,3040,0,55,595,2850,600)
+}
 for(let i=1;i<4;i++)box(55+i*(tower-55)/4-5,1560,414,5,1290,5,0x4c3326)
 for(let i=0;i<4;i++)box(65+i*(tower-55)/4,1570,422,(tower-55)/4-25,10,8,0x624732)
 for(let i=0;i<3;i++)box(661,793,751+i*540,12,10,340,metal)
@@ -382,7 +395,7 @@ if(!opt("island"))for(let x of [2470,2960,3420]){
  obj(new T.TorusGeometry(32,8,8,24),0xd6c6af,x+88,1003,2280)
 }
 
-box(660,920,52,tower-660,625,15,0xffffff).material.map=texture('stone')
+panel(4,660,920,52,tower-660,625,15)
 for(let x of [1060,1340,2060,2330]){
  let q=obj(new T.CylinderGeometry(x<1200?101:86,x<1200?101:86,4,36),0x494e51,x<1600?x:x-980,934,x<1600?304:507)
 }
@@ -402,11 +415,11 @@ obj(new T.CylinderGeometry(64,106,210,32),0xb89577,1135,865,4140)
 for(let i=0;i<19;i++){let a=i*2.4;let leaf=oval(1135+Math.cos(a)*86,1060+i%5*24,4140+Math.sin(a)*86,64,207,54,i%2?0x65774c:0x43583b);leaf.rotation.z=Math.cos(a);leaf.rotation.x=Math.sin(a)}
 contact(740,3460,805,1400,6);if(!opt("island"))contact(2240,1920,1405,750,6)
 
-for(let i=0;i<4;i++){let w=(tower-55)/4;box(55+i*w,0,55,w-5,875,600,grey);box(55+i*w,1560,55,w-5,1290,365,oak)}
-box(55,875,55,tower-55,45,600,linen).material.map=texture("stone")
+for(let i=0;i<4;i++){let w=(tower-55)/4;panel(0,55+i*w,0,55,w-5,875,600);panel(2,55+i*w,1560,55,w-5,1290,365)}
+panel(4,55,875,55,tower-55,45,600)
 box(998,920,180,610,12,430,ink)
-for(let i=0;i<3;i++)box(55,0,655+i*540,600,875,535,grey)
-box(0,875,655,655,45,1620,linen);box(110,920,970,410,12,615,0x899d99)
+for(let i=0;i<3;i++)panel(0,55,0,655+i*540,600,875,535)
+panel(4,0,875,655,655,45,1620);box(110,920,970,410,12,615,0x899d99)
 box(500,930,1280,35,300,35,metal);box(360,1200,1280,165,30,35,metal)
 {let root=group;group=new T.Group;root.add(group);group.position.set(720,0,3050);group.rotation.y=-Math.PI/2;couch(0,0,2250,650,3);group=root}
 pendant(1140,3860,1600);pendant(1140,4430,1510)
@@ -417,7 +430,7 @@ box(740,715,3460,805,42,1400,linen);box(1040,0,3970,200,715,390,oak)
 for(let z of [3540,4310]){
 for(let a of [1640,1990])for(let b of [z+32,z+380])box(a,0,b,22,430,22,metal)
 box(1610,410,z,455,65,440,0x756050);oval(2030,643,z+220,95,436,470,0x756050)}
-if(!opt('island')){box(2240,880,1920,1405,45,750,linen);box(2240,0,1920,48,880,750,linen)}
+if(!opt('island')){panel(4,2240,880,1920,1405,45,750);panel(4,2240,0,1920,48,880,750)}
 if(!hidden&&!opt('walls')||!hidden&&view>=2){
 box(3617,1180,3480,32,623,1107,0x151719)
 box(3614,1192,3492,3,599,1083,0x263342)}
@@ -631,13 +644,13 @@ $('swap').onclick=()=>{m.swap=!m.swap;refresh()}
 function refresh(){build();if(!mode){front.visible=view!==0;top.forEach(v=>v.visible=view>=3)}part.forEach(a=>a.visible=!hidden)}
 $('reset').onclick=()=>{if(up){q={...defaults};upControls();view=0;render();return}m={...init};view=0;hidden=night=false;$('hide').textContent='Скрыть перегородку комнат';$('style').selectedIndex=0;$('light').textContent='Вечер';sliders();render()}
 $('hide').onclick=()=>{hidden=!hidden;$('hide').textContent=hidden?'Вернуть перегородку':'Скрыть перегородку комнат';refresh()}
-$('light').onclick=()=>{night=!night;$('light').textContent=night?'День':'Вечер';refresh()}
+$('light').onclick=()=>{night=!night;photoLink();$('light').textContent=night?'День':'Вечер';refresh()}
 $('style').onchange=refresh
 for(let id of ['slide','bedH','panels','fridge','screen','door','island','walls','slabs'])$(id).onchange=refresh
 $('land').onclick=()=>window.onkeydown({code:'KeyF'})
 $('sens').oninput=e=>{let v=+e.target.value;sensitivity=.002*v/100;o.rotateSpeed=v/100;$('speed').textContent=v+'%'}
 function chooseFinish(i){
- variant=i
+ variant=i;finishes.choose(i);photoLink()
  const [wall,stone,size,rotate]=kFinishes[i]
  tone=$('palette').selectedIndex=wall
  $('stoneTone').selectedIndex=stone
@@ -657,17 +670,18 @@ function kitchenView(x,z,angle,tilt){
  furnished=true;$('furn').textContent='Убрать мебель';go(x,z,angle);pitch=tilt;c.rotation.x=pitch;dirty=true;kitInfo()
 }
 function kitInfo(){
- const pair=opt('fridge')===1
+ const pair=opt('fridge')
  $('openCold').disabled=!pair;$('openHot').disabled=!opt('fridge')
  $('openCold').textContent=coldOpen?'Закрыть холодильник':'Открыть холодильник'
  $('openHot').textContent=hotOpen?'Закрыть духовку':'Открыть духовку'
- $('clearance').textContent=pair?'Эскиз · 950 × 725 × 1920 мм. '+(opt('island')?'Полуостров убран.':coldOpen?'До полуострова от края створки при 90° ≈ 69 см.':'До полуострова от фасада ≈ 114 см, без ручек.')+' У стены 59 мм. Сверить с паспортом.':'Выберите двойной холодильник для проверки прохода.'
+ $('clearance').textContent=pair?'Встройка · '+(pair===1?'95 см':'2 × 60 см')+' + антресоли. '+(opt('island')?'Полуостров убран.':'Проход '+(coldOpen?(pair===1?'≈ 82':'≈ 69')+' см при 90°':'≈ 127 см без ручек')+'.')+' Эскиз. У стены 59 мм, петли и вентиляцию уточнить.':'Исходный вариант с одним холодильником.'
+
 }
 $('showKitchen').onclick=()=>kitchenView(2920,5110,.41,-.27)
 $('sinkView').onclick=()=>kitchenView(2150,2990,1.02,-.36)
 $('coldView').onclick=()=>kitchenView(2450,1890,-.56,-.52)
 function planKit(i){$('fridge').selectedIndex=i;coldOpen=hotOpen=false;$('showKitchen').click()}
-$('pair').onclick=()=>planKit(1);$('single').onclick=()=>planKit(0)
+$('twins').onclick=()=>planKit(2);$('pair').onclick=()=>planKit(1);$('single').onclick=()=>planKit(0)
 $('fridge').onchange=()=>{coldOpen=hotOpen=false;refresh();kitInfo()}
 $('island').onchange=()=>{refresh();kitInfo()}
 $('openCold').onclick=()=>{coldOpen=!coldOpen;refresh();kitInfo()}
@@ -888,7 +902,7 @@ if(armed){$('ak').textContent='Убрать АК · G';go(4000,7950,-1.57)}
 const params=new URLSearchParams(location.search)
 if(params.has('evening')){$('light').click()}
 if(params.has('street')){mode=3;up=false;view=0;render(true)}
-if(params.has('kitchen')){$('studio').open=true;planKit(new URLSearchParams(location.search).has('double')?1:0)}
+if(params.has('kitchen')){$('studio').open=true;planKit(params.has('twins')?2:1)}
 frame(0)
 
 function roomLight(shader){

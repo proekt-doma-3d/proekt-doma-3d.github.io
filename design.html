@@ -1,21 +1,83 @@
 <!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Дом 23 · Кухня</title>
 <style>
 *{box-sizing:border-box}body{margin:0;background:#191a17;color:#faf6ee;font:15px system-ui}main{max-width:1450px;margin:auto;padding:20px 4vw}header,footer,nav,.tone{display:flex;align-items:center;gap:12px;flex-wrap:wrap}header,footer{justify-content:space-between}small{font-size:11px;letter-spacing:2px;color:#dac5aa}h1{font:normal clamp(27px,4vw,47px) Georgia;margin:5px 0}a,button{background:#32332f;color:inherit;text-decoration:none;padding:11px 17px;border:none;border-radius:30px;font:inherit;cursor:pointer}button[aria-pressed=true],a{color:#20211c;background:#f2e7d6}figure{position:relative;margin:16px auto;width:min(100%,95vh);overflow:hidden;border-radius:12px}img{display:block;width:100%}#sun,#split{position:absolute;inset:0}#split{cursor:ew-resize;opacity:0;width:100%;height:100%;margin:0;touch-action:pan-y}#line{position:absolute;top:0;height:100%;width:2px;background:#fff;pointer-events:none}#line:after{content:'↔';position:absolute;top:50%;transform:translate(-50%,-50%);background:#fff;color:#222;border-radius:50%;padding:8px 11px}figure:focus-within{outline:2px solid #e1c59e}nav{justify-content:center;gap:6px}footer{margin-top:19px;border-top:1px solid #474842;padding-top:16px;color:#cfcac1;font-size:13px}.tone i{border-radius:50%;width:18px;height:18px}p{margin:0;max-width:530px} @media(max-width:650px){button,a{font-size:13px;padding:10px 12px}.tone{gap:7px}main{padding-top:16px}}
-</style>
+section{display:grid;grid-template-columns:1fr 320px;gap:26px;align-items:center}figure{width:100%}aside{background:#242521;padding:18px;border-radius:16px;margin-top:18px}aside p{color:#c7c5bd;font-size:13px;margin:12px 0}canvas{display:block;width:100%}#copy{width:100%;margin-top:8px}#url{width:100%}@media(max-width:940px){section{display:block}main{max-width:780px}aside{margin-top:10px}figure{margin:10px 0}header a{padding:9px;font-size:12px}h1{font-size:23px}}</style>
 <main><header><div><small>ДОМ 23　/　01</small><h1>Кухня-столовая</h1></div><a href="./?kitchen&double" id="walk">Прогулка в 3D →</a></header>
-<figure><img src="dusk.webp" alt="Вечерняя подсветка кухни"><img id="sun" src="day.webp" alt="Дневной свет в кухне с дубовыми фасадами"><div id="line" hidden></div><input id="split" type="range" min="0" max="100" value="100" aria-label="Слева день, справа вечер"></figure>
+<section><div><figure><canvas id="dusk" width="1448" height="1086" aria-label="Кухня вечером"></canvas><canvas id="sun" width="1448" height="1086" aria-label="Кухня днём"></canvas><div id="line" hidden></div><input id="split" type="range" min="0" max="100" value="100" aria-label="Слева день, справа вечер"></figure>
 <nav><button>День</button><button>Сравнить</button><button>Вечер</button></nav>
-<footer><div class="tone"><i style="background:#bb8653"></i>Дуб<i style="background:#777963"></i>Шалфей<i style="background:#e2d4bd"></i>Кремовый камень</div><p>Визуальная концепция. Потяни за изображение, чтобы сравнить освещение. Размеры и открывание техники проверяй в 3D.</p></footer></main>
-<script>
-const slider=document.querySelector('#split'),bar=document.querySelector('#line'),buttons=[...document.querySelectorAll('button')]
+</div><aside><small>ПАЛИТРА ФАСАДОВ</small><div id="finishes"></div><p>Нажми на образец цвета, чтобы выбрать свой оттенок. Фактура и блеск на фото показаны условно.</p><button id="copy">Скопировать ссылку на вариант</button><input id="url" hidden readonly></aside></section>
+<footer>Дом 23　 /　Эскиз кухни<p>Потяни за изображение для сравнения света. В 3D можно открыть дверцы и сравнить два варианта встройки.</p></footer></main>
+<script type="module">
+import {editor} from './palette.js?v=20'
+const el=id=>document.getElementById(id)
+let frames=[],pending
+const controls=editor(el('finishes'),update)
+function update(){
+ cancelAnimationFrame(pending)
+ pending=requestAnimationFrame(()=>frames.forEach(f=>f(controls.value)))
+ show(+slider.value)
+ el('url').hidden=true
+ el('copy').textContent='Скопировать ссылку на вариант'
+}
+el('copy').onclick=async()=>{
+ const url=new URL(location.href)
+ url.search='?finish='+controls.query()+(slider.value<50?'&evening':'')
+ try{await navigator.clipboard.writeText(url.href);el('copy').textContent='Ссылка скопирована'}
+ catch{el('url').hidden=false;el('url').value=url.href;el('url').select()}
+}
+const slider=document.querySelector('#split'),bar=document.querySelector('#line'),buttons=[...document.querySelectorAll('nav button')]
 function show(n){
  slider.value=n
  document.querySelector('#sun').style.clipPath='inset(0 '+(100-n)+'% 0 0)'
  bar.hidden=n===0||n===100;bar.style.left=n+'%'
  buttons.forEach((b,i)=>b.setAttribute('aria-pressed',i===(n===100?0:n===0?2:1)))
- document.querySelector('#walk').href='./?kitchen&double'+(n<50?'&evening':'')
+ document.querySelector('#walk').href='./?kitchen&double&finish='+controls.query()+(n<50?'&evening':'')
 }
 slider.oninput=()=>show(+slider.value)
 buttons.forEach((b,i)=>b.onclick=()=>show([100,50,0][i]))
 show(location.search.includes('evening')?0:100)
+// Fixed-camera masks in 800 × 600 reference coordinates. Cache only affected pixels.
+async function prepare(evening){
+ const img=new Image()
+ img.src=evening?'dusk20.webp':'day20.webp'
+ await img.decode()
+ const c=el(evening?'dusk':'sun'),g=c.getContext('2d',{willReadFrequently:true}),w=c.width,h=c.height
+ g.drawImage(img,0,0,w,h)
+ const src=g.getImageData(0,0,w,h),dst=g.getImageData(0,0,w,h)
+ const mask=document.createElement('canvas');mask.width=w;mask.height=h
+ const m=mask.getContext('2d',{willReadFrequently:true});m.scale(w/800,h/600)
+ const regions=[
+ 'M266 280L368 255L595 263V287L552 285V275Q550 267 516 271V282H501L467 306V347L367 338L266 392V380L272 376V368L266 366Z M503 316L594 321V359L503 350Z M596 322L725 330V380L596 369Z '+
+ (evening?'M598 26L726 16V280L697 279V292L636 288V276L606 274V287H598Z M653 165H657V275H653Z M665 165H668V275H665Z':'M596 20L725 7V279L696 278V292L635 288V276L605 274V287H596Z M650 177H654V249H650Z M663 177H667V249H663Z'),
+ 'M322 49L595 21V177L322 178Z M129 183H264V192H198V342L151 330Q148 284 141 286L129 287Z',
+ 'M340 184H594V249H554V228H542V223H503V247H486V243H397V249L340 243Z M468 306L501 283H509V297L551 299V286H597V304L644 306V291L687 293V310L738 313V295H751L777 326V334L503 314V435L475 484L468 482Z M266 257L313 257L355 248L367 244L397 246V251L483 253L487 248L594 250V259L368 250L266 271Z'
+ ]
+ const zones=regions.map((path,z)=>{
+  m.clearRect(0,0,800,600);m.fill(new Path2D(path),'evenodd')
+  const mask=m.getImageData(0,0,w,h).data,ids=[],grain=[],alpha=[]
+  for(let i=0;i<mask.length;i+=4)if(mask[i+3]){
+   let x=i/4%w,y=Math.floor(i/4/w)
+   ids.push(i);alpha.push(mask[i+3]/255)
+   grain.push(Math.sin(x*1.54+Math.sin(x*.13+y*.014)*3)*.035+Math.sin(x*.41+y*.006)*.04)
+  }
+  return {ids,alpha,grain}
+ })
+ frames.push(values=>{
+  zones.forEach(({ids,alpha,grain},z)=>{
+   const kind=values[z*2+1],base=[[196,181,163],[222,185,145],[255,244,229]][z]
+   const ratio=values[z*2].slice(1).match(/../g).map((v,j)=>parseInt(v,16)/base[j])
+   for(let k=0;k<ids.length;k++){
+    const i=ids[k],x=i/4%w,y=Math.floor(i/4/w)
+    const sheen=kind==='gloss'?Math.pow(Math.max(0,Math.sin(.016*x+.008*y)),14)*.09:kind==='metal'?.13*Math.cos(x*.033)+.03*Math.sin(y*2):kind==='oak'&&z!==1?grain[k]:kind==='stone'&&z!==2?-.11*Math.pow(Math.abs(Math.cos(x*.014+y*.04+Math.sin(x*.04))),38):0
+    for(let j=0;j<3;j++){
+     const v=src.data[i+j],light=Math.max(0,(v-190)/65)
+     dst.data[i+j]=v+alpha[k]*v*((ratio[j]-1)*(1-light*.8)+sheen)
+    }
+   }
+  })
+  g.putImageData(dst,0,0)
+ })
+ update()
+}
+prepare(false);prepare(true)
 </script></html>
