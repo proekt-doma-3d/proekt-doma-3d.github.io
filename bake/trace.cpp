@@ -75,17 +75,37 @@ float sky(V p,V n){
  Ray ray;float len=sqrtf(r);
  return ray.hit(p,l*(1/len),len)?0:w;
 }
+// Project warm light through the finite disks of the two pendants and the
+// two flush ceiling fixtures. Sample in millimetres, independent of paint.
+float fixture(V p,V n,V center,float radius,float strength,int count){
+ if(p.y>=center.y)return 0;
+ V delta=center-p;float r=delta.dot(delta);
+ if(n.dot(delta)<-radius||r>15500000)return 0;
+ float total=0, angle=rnd()*6.283185f;
+ for(int k=0;k<count;k++){
+  float rad=radius*sqrtf((k+rnd())/count),phi=angle+k*2.39996323f;
+  V l=delta+V{cosf(phi)*rad,0,sinf(phi)*rad};
+  float dist2=l.dot(l),v=n.dot(l);if(v<=0)continue;
+  float len=sqrtf(dist2);
+  Ray ray;if(ray.hit(p,l*(1/len),len-.6f))continue;
+  total+=min(.83f,strength*v*l.y/(dist2*dist2));
+ }
+ return total/count;
+}
+struct Sample{float ao,sky,bounce,lamps;};
 struct Task{V p,n;int index;};
 int main(int argc,char**argv){
+ if(argc!=4||atoi(argv[2])<1)return 2;
  ifstream in(argv[1],ios::binary);int spp=atoi(argv[2]);
  Tri t;
  while(in.read((char*)&t,sizeof t)){
   t.e=t.e-t.p;t.f=t.f-t.p;
   V n=t.e.cross(t.f);if(n.dot(n)>1e-7f)ts.push_back(t);
  }
+ if(ts.empty())return 3;
  split(0,ts.size());
  int W,H;cin>>W>>H;
- vector<V> img(W*H);
+ vector<Sample> img(W*H);
  int a,c,u,v,y,z,w,h,x0,y0;
  vector<Task> tasks;
  while(cin>>a>>c>>u>>v>>y>>z>>w>>h>>x0>>y0){
@@ -116,7 +136,11 @@ int main(int argc,char**argv){
    float albedo=min(.82f,.12f+hit.c.dot({.19,.51,.07}));
    bounce+=sky(q,normal)*albedo;
   }
-  img[ix]={ao/spp,sky1/spp,bounce/spp};
+  float lamps=fixture(p,n,{1140,1599,3860},45,159000,9)
+             +fixture(p,n,{1140,1509,4430},45,159000,9)
+             +fixture(p,n,{814,2806,2716},54,484000,7)
+             +fixture(p,n,{2885,2806,2716},54,484000,7);
+  img[ix]={ao/spp,sky1/spp,bounce/spp,lamps};
  }
- ofstream out(argv[3],ios::binary);out.write((char*)img.data(),img.size()*sizeof(V));
+ ofstream out(argv[3],ios::binary);out.write((char*)img.data(),img.size()*sizeof(Sample));
 }

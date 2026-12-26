@@ -11,9 +11,11 @@ function weave(kind){
   const i=(x+n*y)*4
   let v
   if(kind==='mat'){
-   const r=tau*(y*42/n+.012*Math.cos(x*tau/32))
-   const t=tau*x/8+Math.sin(r)
-   v=190+23*Math.sin(t)+23*Math.cos(r)+rand()*20
+   const r=tau*(y*36/n+.055*Math.cos(x*tau/6))
+   const t=tau*x/4+Math.sin(r)
+   v=184+33*Math.sin(t)+29*Math.cos(r)+rand()*26
+  }else if(kind==='linen'){
+   v=211+20*rand()+11*Math.cos(y*tau/4)+10*Math.sin(x*tau/4)
   }else if(kind==='ceramic'){
    v=rand()<.015?120+rand()*55:236+rand()*18
   }else{
@@ -58,6 +60,82 @@ function upholstered(w,d,h,r,lip,bow=0){
  return g
 }
 
+// Sewn backrest. Sweep a rounded piping at the join of the two padded faces.
+function chairBack(){
+ const p=[],uv=[],faces=[],path=[],steps=48
+ function bend(u,v,t){return vec(t+v*.112-77*(u/233)**2,v,u)}
+ const profile=[[-1,.1],[-.96,.5],[-.89,.8],[-.77,.91],[-.48,.99],[-.1,1],[0,.992],[.1,1],[.5,.99],[.83,.93],[.93,.77],[.98,.49],[1,.1]]
+ for(let j=0;j<profile.length;j++){
+  const [offset,r]=profile[j]
+  for(let i=0;i<=steps;i++){
+   const a=tau*(i%steps)/steps
+   const c=Math.cos(a),s=Math.sin(a)
+   const ra=r/Math.pow(c**5*c+s**5*s,1/6)
+   const u=ra*c*233,v=ra*s*210
+   const q=bend(u,v,offset*47)
+   p.push(...q.toArray());uv.push(u/373+offset*.148,v/373+offset*.106)
+   if(j===6&&i<steps)path.push(bend(u*1.01,v*1.01,0))
+   if(i&&j){const k=p.length/3-1;faces.push(k-steps-2,k-1,k,k-steps-2,k,k-steps-1)}
+  }
+ }
+ for(const i of [0,(profile.length-1)*(steps+1)])for(let k=1;k<steps-1;k++){
+  if(i)faces.push(i,i+k+1,i+k)
+  else faces.push(i,i+k,i+k+1)
+ }
+ const shell=new T.BufferGeometry()
+ shell.setAttribute('position',new T.Float32BufferAttribute(p,3))
+ shell.setAttribute('uv',new T.Float32BufferAttribute(uv,2))
+ shell.setIndex(faces);shell.computeVertexNormals()
+ const piping=new T.TubeGeometry(new T.CatmullRomCurve3(path,true),96,2.4,6,true)
+ return [shell,piping]
+}
+
+// A rolled linen napkin, with a gathered centre, turned hems and open layered ends.
+function linenRoll(){
+ const v=[],uv=[],idx=[],rows=20,cols=56
+ for(let j=0;j<=rows;j++){
+  const f=j/rows*2-1,gather=Math.pow(Math.abs(f),.8)
+  for(let i=0;i<=cols;i++){
+   const t=i/cols,a=t*tau*2.35+.8+.38*f,edge=Math.sin(a*3+f)
+   const r=(.35+.66*t**.48)*(24.2+6.6*gather+edge*gather*3.1)
+   const w=Math.sin(a)*r*(.94+.23*gather)
+   const y=Math.cos(a)*r*(1.015-.18*gather)+4*Math.abs(f)-5*f*f
+   const z=f*(114+Math.sin(a+f)*3.2)+10*(t-.5)
+   v.push(w,y,z);uv.push(t*1.85,j/rows)
+   if(i&&j){const k=v.length/3-1;idx.push(k-cols-2,k-1,k,k-cols-2,k,k-cols-1)}
+  }
+ }
+ const g=new T.BufferGeometry()
+ g.setAttribute('position',new T.Float32BufferAttribute(v,3))
+ g.setAttribute('uv',new T.Float32BufferAttribute(uv,2))
+ g.setIndex(idx);g.computeVertexNormals()
+ return g
+}
+
+// Individual turned handles taper to the blade and tines.
+function utensil(fork){
+ const p=[],uv=[],idx=[]
+ function ribbon(rows){
+  for(let j=0;j<rows.length;j++){
+   const [x,y,z,rz,ry]=rows[j]
+   for(let i=0;i<=8;i++){
+    const a=tau*i/8
+    p.push(x,y+ry*Math.sin(a),z+rz*Math.cos(a))
+    uv.push(x/210,i/8)
+    if(i&&j){const k=p.length/3-1;idx.push(k-10,k-1,k,k-10,k,k-9)}
+   }
+  }
+ }
+ ribbon([[-100,2,0,0,0],[-97,2.2,0,5,1.8],[-87,2.2,0,6,2.2],[-30,2,0,4.7,1.95],[20,3.8,0,3.1,1.5],[39,4,0,3.6,1.6],[42,4,0,3.3,1.3]])
+ if(fork){
+  ribbon([[39,4,0,3,1.4],[46,3,0,8,1.4],[57,1.5,0,11,1.45],[60,1.7,0,10.8,1]])
+  for(const z of [-8,-2.7,2.7,8])ribbon([[57,1.6,z,2.5,1],[72,2.7,z,1.7,.93],[91,7,z,1,.6],[97,9,z,.12,.1]])
+ }else ribbon([[39,4,0,3,1.4],[44,3.8,3,7,1.4],[65,2.6,4,8.7,1.2],[104,2.1,3,7.5,1],[119,1.3,-1,2.9,.88],[120,1,-1,.1,.3]])
+ const g=new T.BufferGeometry()
+ g.setAttribute('position',new T.Float32BufferAttribute(p,3));g.setAttribute('uv',new T.Float32BufferAttribute(uv,2))
+ g.setIndex(idx);g.computeVertexNormals();return g
+}
+
 export function dining({obj,contact,texture,metal,oak,night,quartz}){
  const lathe=(x,y,z,profile,color,n=40)=>obj(new T.LatheGeometry(profile.map(([r,h])=>new T.Vector2(r,h)),n),color,x,y,z)
  const cylinder=(x,y,z,r,h,c,n=32)=>obj(new T.CylinderGeometry(r,r,h,n),c,x,y,z)
@@ -97,18 +175,9 @@ export function dining({obj,contact,texture,metal,oak,night,quartz}){
    cylinder(x,10,k,13.4,16,metal,14)
   }
   cushion(1829,441,z,455,443,94,105,0xffead1,29)
-  function bent(width,height,thickness,x,y,shade){
-   const g=upholstered(height,width,thickness,Math.min(88,thickness*2.9),Math.min(19,thickness*.18),3)
-   const p=g.attributes.position
-   for(let i=0;i<p.count;i++){
-    const u=p.getX(i),v=p.getY(i),s=p.getZ(i)
-    p.setXYZ(i,v+.108*u-72*Math.pow(s/(width*.5),2),-u,s)
-   }
-   g.computeVertexNormals()
-   return finish(obj(g,shade,x,y,z),'boucle',1.4)
-  }
-  bent(463,418,84,2013,648,0xffead1)
-  bent(468,423,5.5,2014,648,0xbca48a)
+  const [back,seam]=chairBack()
+  finish(obj(back,0xffefd9,2013,648,z),'boucle',1.25)
+  obj(seam,0xd4bea6,2013,648,z)
  }
  contact(955,3860,378,590,2)
  // Soft-square limestone top, bronze reveal and pedestal.
@@ -126,12 +195,26 @@ export function dining({obj,contact,texture,metal,oak,night,quartz}){
   const mat=finish(lathe(x,757,z,[[0,0],[160,0],[166,1],[166,4],[160,6],[1,6]],0xe3c49d,42),'mat',.64)
   const m=mat.geometry.attributes.uv,mp=mat.geometry.attributes.position
   for(let i=0;i<m.count;i++)m.setY(i,Math.hypot(mp.getX(i),mp.getZ(i))/165)
-  const plate=lathe(x,763,z,[[1,4],[68,4],[69,0],[73,0],[74,4],[100,7],[135,19],[136,22],[133,23],[102,13],[71,9],[1,9]],0xfff4e3,44)
-  plate.material.roughness=.22
-  lathe(x,785,z,[[134,-1],[136,0],[134,1]],metal,44)
-  const bowl=lathe(x,772,z,[[1,2],[36,2],[39,0],[44,0],[45,3],[64,9],[85,26],[94,42],[93,45],[91,44],[83,30],[63,14],[38,6],[1,6]],0xf8e8d0,44)
-  bowl.material.roughness=.26
-  lathe(x,815,z,[[92,0],[94,0],[93,1.5]],metal)
+  const plate=lathe(x,763,z,[[0,4],[68,4],[69,0],[73,0],[75,4],[99,6],[120,12],[134,20],[136,23],[134,25],[128,23],[116,17],[95,12],[71,9],[0,9]],0xf8efdf,52)
+  plate.material.roughness=.18
+  lathe(x,787,z,[[135,-2],[136,0],[134,1.6]],metal,52)
+  const bowl=lathe(x,772,z,[[0,2],[36,2],[39,0],[44,0],[45,3],[64,9],[85,26],[94,42],[93,45],[91,44],[83,30],[63,14],[38,6],[0,6]],0xe9d5b9,52)
+  bowl.material.roughness=.21
+  lathe(x,815,z,[[92,0],[94,0],[93,1.5]],metal,52)
+  for(const fork of [true,false]){
+   const sign=x<1142?1:-1
+   const tool=obj(utensil(fork),metal,x,763.5,z+(fork?-147:147)*sign)
+   if(sign<0)tool.rotation.y=Math.PI
+   tool.material.roughness=.2
+  }
+  if(x===947){
+   const tilt=z<4100?.26:-.09
+   const cloth=finish(obj(linenRoll(),0xfdf1d9,x,840,z),'linen',.62)
+   cloth.rotation.y=tilt
+   const ring=lathe(x,840,z,[[24.8,-10],[25,-12],[26,-12.5],[27.5,-11],[27,-9],[27,9],[27.5,11],[26,12.5],[25,12],[24.8,10],[24.8,-10]],metal,40)
+   ring.rotation.order='YXZ';ring.rotation.set(Math.PI/2,tilt,0)
+   ring.material.roughness=.19
+  }
  }
  // Pendant lights with turned collars, cut-back diffusers and warm emitters.
  for(let [z,y] of [[3860,1600],[4430,1510]]){
@@ -143,15 +226,15 @@ export function dining({obj,contact,texture,metal,oak,night,quartz}){
   const diffuser=cylinder(1140,y+6,z,47,7,0xffe6bf)
   diffuser.material.emissive.setHex(0xffcd86);diffuser.material.emissiveIntensity=night?2:1.35
  }
- const jar=lathe(1135,757,4140,[[1,0],[63,0],[81,7],[97,22],[104,53],[99,96],[85,125],[60,169],[52,198],[54,209],[49,211],[46,206],[44,144]],0xf3dfc5,52)
+ const jar=lathe(1135,757,4140,[[0,0],[68,0],[80,4],[89,10],[96,18],[101,32],[103,48],[102,67],[98,90],[91,109],[81,126],[67,148],[59,161],[54,174],[51,187],[51,195],[53,204],[52,208],[50,209],[45,208],[45,192],[42,155]],0xf9e6d4,60)
  finish(jar,'ceramic',.52)
  cylinder(1135,937,4140,45,2,0x352615)
- // Folded, tapered olive leaves. One draw call for every leaf on the tree.
+ // Folded, tapered olive leaves. One geometry for all leaves.
  const rng=noise(9876),points=[],colors=[],idx=[],uvLeaf=[]
  function leaf(origin,dir,width){
   const a=vec(rng()-.5,rng(),rng()-.5).cross(dir).normalize()
   const b=dir.clone().cross(a).normalize()
-  const base=points.length/3,shade=new T.Color([0x58613b,0x8e955a,0x646e42,0x4f5936,0x767d53][Math.floor(rng()*5)])
+  const base=points.length/3,shade=new T.Color([0x70774b,0xa6a879,0x697349,0x626947,0x8e9162][Math.floor(rng()*5)])
   for(let j=0;j<5;j++)for(let k=-1;k<=1;k++){
    const f=j/4,s=Math.sin(f*Math.PI)
    const r=origin.clone().addScaledVector(dir,f).addScaledVector(a,width*k*(.03+s)).addScaledVector(b,s*(7-Math.abs(k)*4))
@@ -159,21 +242,26 @@ export function dining({obj,contact,texture,metal,oak,night,quartz}){
    if(k<1&&j<4){const i=base+3*j+k+1;idx.push(i,i+1,i+3,i+1,i+4,i+3)}
   }
  }
- for(let i=0;i<7;i++){
-  const a=i*2.4,v=vec(Math.cos(a),0,Math.sin(a))
-  const height=210+155*rng(),radius=100+150*rng()
-  const stem=new T.CatmullRomCurve3([vec(0,-29,0),v.clone().multiplyScalar(23).setY(36),v.clone().multiplyScalar(radius*.52).setY(height*.58),v.clone().multiplyScalar(radius).setY(height)])
-  obj(new T.TubeGeometry(stem,13,2.1,6,false),0x6a5433,1135,953,4140)
-  for(let j=0;j<12;j++){
-   const t=.18+.8*j/12,dir=a+(j%2?-1:1)*(.59+rng())
-   const o=stem.getPoint(t).add(vec(1135,953,4140))
-   leaf(o,vec(Math.cos(dir),.21+rng(),Math.sin(dir)).normalize().multiplyScalar(63+42*rng()),8+7*rng())
-   if(j===3||j===7){
-    const offset=vec(Math.cos(dir)*73,51+rng()*60,Math.sin(dir)*73)
+ const stems=[[.65,349,125],[.3,183,300],[1.27,247,247],[2.5,368,254],[3.21,173,356],[4.54,266,379],[5.29,220,286]]
+ const origin=vec(1135,953,4140)
+ for(const [a,height,radius] of stems){
+  const v=vec(Math.cos(a),0,Math.sin(a)),side=vec(-Math.sin(a),0,Math.cos(a))
+  const stem=new T.CatmullRomCurve3([
+   v.clone().multiplyScalar(5).setY(-22),v.clone().multiplyScalar(27).setY(28),
+   v.clone().multiplyScalar(radius*.39).addScaledVector(side,(rng()-.5)*68).setY(height*.58),
+   v.clone().multiplyScalar(radius*.72).setY(height*.77),v.clone().multiplyScalar(radius).setY(height)])
+  obj(new T.TubeGeometry(stem,22,2.3,6,false),0x6a5433,...origin.toArray())
+  for(let j=0;j<10;j++){
+   const t=.28+.72*j/10,sgn=j%2?-1:1,dir=a+sgn*(.52+rng()*.52)
+   const o=stem.getPoint(t).add(origin)
+   leaf(o,vec(Math.cos(dir),-.1+.94*rng(),Math.sin(dir)).normalize().multiplyScalar(62+32*rng()),8+5*rng())
+   if(j===1||j===4||j===8){
+    const l=dir+.32*sgn
+    const offset=vec(Math.cos(l)*92,17+rng()*95,Math.sin(l)*92)
     beam(o,o.clone().add(offset),1.6,.7,0x755d3c)
-    for(let k=1;k<=4;k++){
-     const l=dir+(k%2?1:-1)*.86
-     leaf(o.clone().addScaledVector(offset,k/4),vec(Math.cos(l)*61,40+rng()*38,Math.sin(l)*61),10)
+    for(let k=1;k<=5;k++){
+     const b=l+(k%2?1:-1)*.86
+     leaf(o.clone().addScaledVector(offset,k/5),vec(Math.cos(b)*54,-7+rng()*67,Math.sin(b)*54),9)
     }
    }
   }
