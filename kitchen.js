@@ -17,12 +17,18 @@ function reflection(night){
  t.mapping=T.EquirectangularReflectionMapping;t.needsUpdate=true
  envs.set(night,t);return t
 }
+export function moveSun(sun){
+ const angle=+document.getElementById('sunPath').value
+ const a=angle*Math.PI/180
+ sun.position.set(1700-5900*Math.cos(a)+1990*Math.sin(a),3880-900*Math.abs(a),1460+5900*Math.sin(a)+1990*Math.cos(a))
+ sun.shadow.needsUpdate=true
+}
 export function illuminate(scene,r,sun,night){
  const hemi=scene.children.find(x=>x.isHemisphereLight)
  hemi.intensity=night?.24:.84
  sun.intensity=night?0:2.7
  sun.color.setHex(0xffe6c6)
- sun.position.set(-4200,3880,3450);sun.target.position.set(1700,920,1460)
+ moveSun(sun);sun.target.position.set(1700,920,1460)
  scene.add(sun.target)
  r.shadowMap.enabled=!night;r.shadowMap.type=T.PCFSoftShadowMap
  if(!night){
@@ -37,7 +43,7 @@ export function illuminate(scene,r,sun,night){
  scene.traverse(a=>{
   if(!a.isMesh||!a.material.isMeshStandardMaterial)return
   a.getWorldPosition(pos)
-  if(pos.y>2900||pos.y< -130||pos.x>4650||pos.z>5800)return
+  if(pos.y>2900||pos.y< -130||pos.x>3699||pos.z>5432)return
   const m=a.material
   a.receiveShadow=true
   a.castShadow=!m.emissiveMap&&pos.y<2810
@@ -65,23 +71,60 @@ export function edge(w,h,d){
  }
  return g
 }
-export function meter(r,draw){
- const b=document.getElementById('measure'),out=document.getElementById('score')
+export function meter(r,draw,mode){
+ const el=id=>document.getElementById(id)
+ const b=el('measure'),out=el('score'),copy=el('copyFPS'),hist=el('historyFPS'),past=el('pastFPS')
+ const key='dom23-fps-v1'
+ let log=[],saved=true
+ try{const a=JSON.parse(localStorage.getItem(key));if(Array.isArray(a))log=a.filter(v=>typeof v==='string').slice(0,8)}catch{}
+ function show(){
+  if(!log.length)return
+  out.textContent=log[0]+(saved?'\nСохранено в этом браузере':'\nДоступно до перезагрузки')
+  copy.hidden=false;hist.hidden=log.length<2;past.textContent=log.slice(1).join('\n\n')
+  copy.textContent='Копировать FPS'
+ }
+ show()
+ hist.onclick=()=>{past.hidden=!past.hidden;hist.textContent=past.hidden?'История':'Свернуть'}
+ copy.onclick=async()=>{
+  try{await navigator.clipboard.writeText(log[0]);copy.textContent='Скопировано'}
+  catch{const range=document.createRange();range.selectNodeContents(out);const sel=getSelection();sel.removeAllRanges();sel.addRange(range);copy.textContent='Нажми Ctrl+C'}
+ }
  b.onclick=()=>{
-  b.disabled=true
-  const start=performance.now(),frames=[]
+  b.disabled=copy.disabled=true
+  const label=mode(),start=performance.now(),frames=[]
   function tick(now){
-   if(document.hidden){b.disabled=false;out.textContent='Повтори тест в активной вкладке';return}
+   if(document.hidden||label!==mode()){
+    b.disabled=copy.disabled=false;out.textContent='Тест прерван. Повтори его в одном режиме.';if(log.length)show();return
+   }
    if(now-start>450)frames.push(now)
    if(now-start<4500||frames.length<2){
     out.textContent='Идёт тест…';draw();requestAnimationFrame(tick);return
    }
    const fps=(frames.length-1)*1000/(now-frames[0]),info=r.info.render
-   out.textContent=fps.toFixed(1)+' кадр/с · '+r.domElement.width+' × '+r.domElement.height+' · '+info.calls+' вызовов · '+info.triangles.toLocaleString('ru')+' треугольников'
-   b.disabled=false
+   log.unshift(fps.toFixed(1)+' FPS · '+r.domElement.width+' × '+r.domElement.height+'\n'+label+' · '+new Date().toLocaleString('ru-RU')+'\n'+info.calls+' вызовов · '+info.triangles.toLocaleString('ru')+' треугольников')
+   log.length=Math.min(8,log.length)
+   try{localStorage.setItem(key,JSON.stringify(log));saved=true}catch{saved=false}
+   b.disabled=copy.disabled=false;show()
   }
   requestAnimationFrame(tick)
  }
+}
+// One continuous horizontal top, including the 500 mm window return.
+export function stoneTop(end){
+ const shape=new T.Shape()
+ const path=(s,points)=>{points.forEach(([x,z],i)=>s[i?'lineTo':'moveTo'](x,-z));s.closePath()}
+ path(shape,[[50,50],[end,50],[end,655],[655,655],[655,2275],[50,2275],[50,2070],[-450,2070],[-450,596],[50,596]])
+ const hole=new T.Path()
+ path(hole,[[110,970],[110,1585],[520,1585],[520,970]])
+ shape.holes.push(hole)
+ const g=new T.ExtrudeGeometry(shape,{depth:45,bevelEnabled:false})
+ g.rotateX(-Math.PI/2)
+ const {position:p,normal:n,uv}=g.attributes
+ for(let i=0;i<p.count;i++){
+  const x=p.getX(i),z=p.getZ(i),y=45-p.getY(i)
+  uv.setXY(i,(x+n.getX(i)*y)/1740,(z+n.getZ(i)*y)/1740)
+ }
+ return g
 }
 let marble
 export function quartz(){

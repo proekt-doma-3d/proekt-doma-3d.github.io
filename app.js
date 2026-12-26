@@ -1,4 +1,4 @@
-import {illuminate,edge,meter,quartz} from './kitchen.js?v=21'
+import {illuminate,edge,meter,quartz,stoneTop,moveSun} from './kitchen.js?v=22'
 let premium=new URLSearchParams(location.search).has('studio'),hq=false
 import {editor} from './palette.js?v=20'
 import {texture,sky as skyDome,garden} from './atmos.js?v=19'
@@ -247,8 +247,11 @@ l.lastChild.oninput=e=>{l.querySelector('output').textContent=q[k]=+e.target.val
 }
 $('curtain').onclick=()=>{q.closed=!q.closed;refresh()}
 upControls()
+let solar=null,hinges=[],movement=null
 function build(){
+ solar=null;hinges=[];movement=null
 hq=premium&&!outside&&mode===3&&view>=2
+$('sunPanel').hidden=!hq||night
 $('real').textContent=premium?'Вернуть базовый вид':'Свет и детали'
 $('real').className=premium?'on':''
 
@@ -275,7 +278,7 @@ if(outside){
 if(up)return upstairs(true)
 if(mode===5)return basement()
 if(mode===3){level=-2250;basement();level=0}
-if(mode){if(mode!=2)floor(false);if(mode>=2){level=mode==3?2950:0;floor(true);let root=group;group=new T.Group;root.add(group);group.position.set(45,0,6000);upstairs(false);group=root}if(mode==2)return;level=0;let room=new T.Group;group.add(room);group=room;group.position.set(44,0,5952);if(hq)illuminate(scene,r,sun,night)}
+if(mode){if(mode!=2)floor(false);if(mode>=2){level=mode==3?2950:0;floor(true);let root=group;group=new T.Group;root.add(group);group.position.set(45,0,6000);upstairs(false);group=root}if(mode==2)return;level=0;let room=new T.Group;group.add(room);group=room;group.position.set(44,0,5952);if(hq){solar=sun;illuminate(scene,r,sun,night)}}
 const W=2357,L=3698,H=2960,{p,h,w,s,b,d,a,e,t,u,swap}=m,mid=p+h/2,start=mid+s-w/2,wood=[0xb8926b,0x755043,0x495252][$('style').selectedIndex],wall=0xe6ded3
 if(!mode){box(0,-90,0,W,90,L,0xaaa49b)
 for(let x=0;x<W;x+=600)for(let z=0;z<L;z+=1200)box(x,-4,z,Math.min(W-x,598),6,Math.min(L-z,1198),stone)
@@ -373,6 +376,7 @@ if(type){
  function face(y,h,open){
   let base=group;group=new T.Group;base.add(group);group.position.set(654,level+y,2580)
   group.rotation.z=open?-Math.PI/2:0
+  if(y===455)hinges.push({node:group,axis:'z',sign:-1,kind:'hot'})
   let part=(x,b,z,w,H,d,color)=>box(x,b-level,z,w,H,d,color)
   part(0,0,-279,24,h,558,0x181b1e)
   part(24,28,-245,4,h-95,490,0x38434a)
@@ -388,7 +392,7 @@ if(type){
 
 if(type){
  const width=3640-end,half=width/2
- box(end,0,55,width,2850,551,0x393532)
+ box(end+14,0,55,width-14,2850,551,0x393532)
  box(end+16,80,607,width-32,1830,5,0xd4dbdd)
  for(let y=240;y<1800;y+=300)box(end+16,y,612,width-32,18,14,0x929ca2)
  if(type===2)box(end+half-17,80,612,34,1830,18,ink)
@@ -397,10 +401,11 @@ if(type){
   const w=half-4
   panel(0,(left?end:end+half)+2,1930,630,w,918,25)
   let base=group;group=new T.Group;base.add(group)
-  group.position.set(left?end+2:3638,0,630)
+  group.position.set(left?end+2:3638,0,655)
+  hinges.push({node:group,axis:'y',sign:left?-1:1,kind:'cold'})
   group.rotation.y=coldOpen?(left?-1:1)*Math.PI/2:0
-  panel(0,left?0:-w,65,0,w,1860,25)
-  box(left?w-36:24,670,25,12,730,24,metal)
+  panel(0,left?0:-w,65,-25,w,1860,25)
+  box(left?w-36:24,670,0,12,730,24,metal)
   group=base
  }
 }else{
@@ -458,31 +463,27 @@ if(hq){
  for(let [x,z,len] of [[60,594,tower-60],[end+12,614,3615-end]]){
   box(x,67,z,len,7,9,0xffddb4).material.emissive.setHex(0xffcf85)
  }
- box(55,0,655,520,870,1620,0x433934)
- box(55,86,655,573,789,1620,0x493e37)
+ box(55,0,655,520,740,1620,0x433934)
+ box(534,86,655,94,789,1620,0x493e37)
  for(let i=0;i<3;i++)panel(0,629,88,655+i*540,24,777,535)
- for(let z of [655,1585])panel(4,0,875,z,655,45,z===655?315:690)
- for(let [x,w] of [[0,110],[520,135]])panel(4,x,875,970,w,45,615)
- const basin=0x343737
- box(110,746,970,410,8,615,basin)
- for(let x of [110,513])box(x,750,970,7,170,615,basin)
- for(let z of [970,1578])box(110,750,z,410,170,7,basin)
- obj(new T.CylinderGeometry(43,43,5,36),metal,315,755,1280)
- const tap=new T.CatmullRomCurve3([[565,920],[565,1160],[542,1234],[465,1265],[389,1234],[365,1160]].map(([x,y])=>new T.Vector3(x,y,1280)))
- obj(new T.TubeGeometry(tap,36,13,16,false),metal,0,0,0)
- obj(new T.CylinderGeometry(18,18,55,24),metal,365,1140,1280)
- obj(new T.CylinderGeometry(26,26,125,24),metal,565,982,1280)
- box(561,986,1302,9,100,28,metal)
  for(let x of [2470,2960,3420])contact(x-108,2172,216,216,926)
  for(let x of [1950,2100,2250])contact(x-70,230,140,140,922)
 }else{
-for(let i=0;i<4;i++){let w=(tower-55)/4;panel(0,55+i*w,0,55,w-5,875,600);panel(2,55+i*w,1560,55,w-5,1290,365)}
-
-for(let i=0;i<3;i++)panel(0,55,0,655+i*540,600,875,535)
-panel(4,0,875,655,655,45,1620);box(110,920,970,410,12,615,0x899d99)
-box(500,930,1280,35,300,35,metal);box(360,1200,1280,165,30,35,metal)
+ for(let i=0;i<4;i++){let w=(tower-55)/4;panel(0,55+i*w,0,55,w-5,875,600);panel(2,55+i*w,1560,55,w-5,1290,365)}
+ for(let i=0;i<3;i++)panel(0,533,0,655+i*540,122,875,535)
 }
-panel(4,55,875,55,tower-55,45,600)
+ coat(obj(stoneTop(tower-1),0xffffff,0,875,0),4)
+ const basin=0x343737
+ box(110,746,970,410,8,615,basin)
+ for(let [z,d] of [[655,315],[1585,690]])box(55,740,z,478,135,d,basin)
+ for(let x of [110,513])box(x,750,970,7,170,615,basin)
+ for(let z of [970,1578])box(110,750,z,410,170,7,basin)
+ obj(new T.CylinderGeometry(43,43,5,36),metal,315,755,1280)
+ const tap=new T.CatmullRomCurve3([[48,920],[48,1150],[84,1247],[181,1280],[279,1247],[315,1150]].map(([x,y])=>new T.Vector3(x,y,1280)))
+ obj(new T.TubeGeometry(tap,36,13,16,false),metal,0,0,0)
+ obj(new T.CylinderGeometry(18,18,55,24),metal,315,1136,1280)
+ obj(new T.CylinderGeometry(26,26,125,24),metal,48,982,1280)
+ box(44,986,1302,9,100,28,metal)
 box(998,920,180,610,12,430,ink).material.roughness=.12
 {let root=group;group=new T.Group;root.add(group);group.position.set(720,0,3050);group.rotation.y=-Math.PI/2;couch(0,0,2250,650,3);group=root}
 pendant(1140,3860,1600);pendant(1140,4430,1510)
@@ -647,10 +648,12 @@ function segment(a,b,h=H,base=0,color=col){if(b<=a)return;return layer(a,b,base,
 for(let [a,b,win] of gaps){
 segment(prev,a)
 if(win){
-let base=900,cap=Math.min(H-130,2380),frame=0x363c41
-segment(a,b,base-36);segment(a,b,H-cap,cap)
+let base=!f&&vertical&&x===0&&z===0&&a===588?920:900,cap=Math.min(H-130,2380),frame=0x363c41
+segment(a,b,base-(!f&&vertical&&x===0&&z===0?45:36));segment(a,b,H-cap,cap)
 // Interior sill ends at the room face. Outer flashing falls away from the frame.
-layer(a,b,base-36,36,0,500,0xf6f0e5)
+if(!f&&vertical&&x===0&&z===0){
+ if(a!==588||!furnished)panel(4,-450,base-45,a,500,45,b-a)
+}else layer(a,b,base-36,36,0,500,0xf6f0e5)
 layer(a,a+8,base,cap-base,0,500,0xe0d5c6)
 layer(b-8,b,base,cap-base,0,500,0xe0d5c6)
 layer(a,b,cap-8,8,0,500,0xd4c9ba)
@@ -750,7 +753,7 @@ function kitInfo(){
  $('openCold').disabled=!pair;$('openHot').disabled=!opt('fridge')
  $('openCold').textContent=coldOpen?'Закрыть холодильник':'Открыть холодильник'
  $('openHot').textContent=hotOpen?'Закрыть духовку':'Открыть духовку'
- $('clearance').textContent=pair?'Встройка · '+(pair===1?'95 см':'2 × 60 см')+' + антресоли. '+(opt('island')?'Полуостров убран.':'Проход '+(coldOpen?(pair===1?'≈ 82':'≈ 69')+' см при 90°':'≈ 127 см без ручек')+'.')+' Эскиз. У стены 59 мм, петли и вентиляцию уточнить.':'Исходный вариант с одним холодильником.'
+ $('clearance').textContent=pair?'Встройка · '+(pair===1?'95 см':'2 × 60 см')+' + антресоли. '+(opt('island')?'Полуостров убран.':'Проход '+(coldOpen?(pair===1?'≈ 79':'≈ 67')+' см при 90°':'≈ 127 см без ручек')+'.')+' Эскиз. У стены 59 мм, петли и вентиляцию уточнить.':'Исходный вариант с одним холодильником.'
 
 }
 $('showKitchen').onclick=()=>kitchenView(2920,5110,.41,-.27)
@@ -760,8 +763,20 @@ function planKit(i){$('fridge').selectedIndex=i;coldOpen=hotOpen=false;$('showKi
 $('twins').onclick=()=>planKit(2);$('pair').onclick=()=>planKit(1);$('single').onclick=()=>planKit(0)
 $('fridge').onchange=()=>{coldOpen=hotOpen=false;refresh();kitInfo()}
 $('island').onchange=()=>{refresh();kitInfo()}
-$('openCold').onclick=()=>{coldOpen=!coldOpen;refresh();kitInfo()}
-$('openHot').onclick=()=>{hotOpen=!hotOpen;refresh();kitInfo()}
+function swing(){
+ const items=hinges.map(({node,axis,sign,kind})=>({rot:node.rotation,axis,from:node.rotation[axis],to:(kind==='cold'?coldOpen:hotOpen)?sign*Math.PI/2:0}))
+ const start=performance.now()
+ movement=now=>{
+  const t=Math.max(0,Math.min(1,(now-start)/650)),u=t*t*(3-2*t)
+  for(const a of items)a.rot[a.axis]=a.from+(a.to-a.from)*u
+  if(solar)solar.shadow.needsUpdate=true
+  dirty=true
+  if(t===1)movement=null
+ }
+ kitInfo()
+}
+$('openCold').onclick=()=>{coldOpen=!coldOpen;swing()}
+$('openHot').onclick=()=>{hotOpen=!hotOpen;swing()}
 kitInfo()
 chooseFinish(0)
 let tour=null,flying=false,drag,free=false,locked=()=>document.pointerLockElement===can
@@ -863,6 +878,7 @@ function play(dt){
 }
 let prev=0
 function frame(now){requestAnimationFrame(frame);let step=Math.min(40,now-prev)*(mode?2:1);prev=now
+if(movement)movement(now)
 if(reel){play(step/2);return}
 if(tour&&Object.values(keys).some(Boolean))tour=null
 if(tour)travel(step)
@@ -975,18 +991,23 @@ function drawAK(now){
  r.autoClear=false;r.clearDepth();r.render(layer,cam);r.autoClear=true
 }
 if(armed){$('ak').textContent='Убрать АК · G';go(4000,7950,-1.57)}
-meter(r,()=>dirty=true)
+meter(r,()=>dirty=true,()=>(hq?'С деталями':'Базовый')+(night?' · вечер':' · день'))
+$('sunPath').oninput=e=>{
+ $('sunValue').textContent=e.target.value+'°'
+ if(solar){moveSun(solar);dirty=true}
+}
+$('sinkTop').onclick=()=>kitchenView(1480,1930,1.08,-.51)
 $('worktop').onclick=()=>kitchenView(1730,2400,.47,-.32)
 $('real').onclick=()=>{
  premium=!premium
  if(mode!==3||view<2||outside)$('showKitchen').click()
  else refresh()
- $('score').textContent='Тест перерисовывает текущий вид 4,5 секунды.'
+
 }
 const params=new URLSearchParams(location.search)
 if(params.has('evening')){$('light').click()}
 if(params.has('street')){mode=3;up=false;view=0;render(true)}
-if(params.has('kitchen')){$('studio').open=true;planKit(params.has('twins')?2:1)}
+if(params.has('kitchen')){$('studio').open=true;planKit(params.has('twins')?2:1);if(params.has('sink'))$('sinkTop').click()}
 frame(0)
 
 function roomLight(shader){
