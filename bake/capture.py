@@ -33,6 +33,7 @@ with sync_playwright() as p:
  }
  """))
  a.goto('http://127.0.0.1:%s/?kitchen&double&studio'%server.server_port,timeout=90000)
+ a.wait_for_function("typeof window.capture==='function'",timeout=90000)
  for i in [0,1]:
   if i:a.evaluate("document.getElementById('island').selectedIndex=1;document.getElementById('island').onchange()")
   data=base64.b64decode(a.evaluate('capture()'))

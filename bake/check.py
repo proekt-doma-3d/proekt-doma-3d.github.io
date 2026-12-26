@@ -59,6 +59,7 @@ with sync_playwright() as pw:
 
     try:
         page.goto(base + '?visit')
+        page.wait_for_function('!!window.qa')
         expect('qa.state()', [3, 2, True, False])
         if render:
             page.wait_for_function('qa.rendered()')
@@ -111,6 +112,7 @@ with sync_playwright() as pw:
         page.click('[data-view="2"]')
         link = page.evaluate('qa.walkLink()')
         page.goto(link)
+        page.wait_for_function('!!window.qa')
         expect('qa.walkLink()', link)
         expect('qa.state()', [3, 2, True, True])
         page.set_viewport_size(dict(width=375, height=700))
@@ -121,6 +123,7 @@ with sync_playwright() as pw:
         page.click('#vd-close')
         for query, state in [('', [1, 0, False, False]), ('?kitchen&double&studio', [3, 2, True, False]), ('?street', [3, 0, False, False])]:
             page.goto(base + query)
+            page.wait_for_function('!!window.qa')
             expect('qa.state()', state)
         assert not errors, errors
     finally:
