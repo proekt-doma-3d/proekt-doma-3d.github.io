@@ -247,6 +247,14 @@ l.lastChild.oninput=e=>{l.querySelector('output').textContent=q[k]=+e.target.val
 }
 $('curtain').onclick=()=>{q.closed=!q.closed;refresh()}
 upControls()
+let grove
+function gardenTexture(){
+ if(!grove){
+  grove=new T.TextureLoader().load('./garden.webp',()=>{dirty=true})
+  grove.colorSpace=T.SRGBColorSpace;grove.wrapS=T.MirroredRepeatWrapping
+ }
+ return grove
+}
 let solar=null,hinges=[],movement=null
 function build(){
  solar=null;hinges=[];movement=null
@@ -464,6 +472,7 @@ if(hq){
   box(x,67,z,len,7,9,0xffddb4).material.emissive.setHex(0xffcf85)
  }
  box(55,0,655,520,740,1620,0x433934)
+ box(575,65,656,6,6,1618,0xffddb4).material.emissive.setHex(0xffcf85)
  box(534,86,655,94,789,1620,0x493e37)
  for(let i=0;i<3;i++)panel(0,629,88,655+i*540,24,777,535)
  for(let x of [2470,2960,3420])contact(x-108,2172,216,216,926)
@@ -668,7 +677,7 @@ layer(a-8,b+8,base-23,30,676,681,0x364148)
 trim(a,b,base,cap-base,15,night?0x304659:0xbadbe7)
 for(let p of [a,(a+b)/2-18,b-45])trim(p,p+45,base,cap-base,80,frame)
 for(let p of [base,cap-46])trim(a,b,p,46,80,frame)
-for(let p of [a,(a+b)/2-18,b-45])layer(p,p+45,base,cap-base,492,500,white)
+for(let p of [a,(a+b)/2-18,b-45])layer(p,p+45,base,cap-base,492,500,hq&&vertical&&!f&&x===0&&z===0?frame:white)
 
 
 
@@ -811,6 +820,7 @@ can.addEventListener('wheel',e=>{if(view>=2){e.preventDefault();c.fov=Math.max(3
 function stop(){keys={};drag=null;free=false;can.style.cursor='';hint()}
 window.onkeydown=e=>{
  if(e.code==='Escape'){tour=null;stop();return}
+ if($('concept').open)return
  if(view>=2&&mode&&e.code==='Space')e.preventDefault()
  if(view>=2&&mode&&e.code==='KeyF'&&!e.repeat){
  fullHouse();tour=null;flying=false
@@ -991,6 +1001,16 @@ function drawAK(now){
  r.autoClear=false;r.clearDepth();r.render(layer,cam);r.autoClear=true
 }
 if(armed){$('ak').textContent='Убрать АК · G';go(4000,7950,-1.57)}
+function showConcept(detail){
+ const image=$('conceptImg')
+ image.src=detail?'./finish22.webp':'./actual22.webp'
+ image.dataset.view=detail?'sinkTop':'showKitchen'
+ $('whole').classList.toggle('on',!detail);$('closeup').classList.toggle('on',detail)
+}
+$('conceptOpen').onclick=()=>{showConcept(c.position.z<2600);$('concept').showModal()}
+$('whole').onclick=()=>showConcept(false)
+$('closeup').onclick=()=>showConcept(true)
+$('back3').onclick=()=>{$('concept').close();premium=true;$($('conceptImg').dataset.view).click()}
 meter(r,()=>dirty=true,()=>(hq?'С деталями':'Базовый')+(night?' · вечер':' · день'))
 $('sunPath').oninput=e=>{
  $('sunValue').textContent=e.target.value+'°'
@@ -1008,9 +1028,15 @@ const params=new URLSearchParams(location.search)
 if(params.has('evening')){$('light').click()}
 if(params.has('street')){mode=3;up=false;view=0;render(true)}
 if(params.has('kitchen')){$('studio').open=true;planKit(params.has('twins')?2:1);if(params.has('sink'))$('sinkTop').click()}
+if(params.has('concept'))$('conceptOpen').click()
 frame(0)
 
 function roomLight(shader){
+ const summer=hq&&!night
+ if(summer){
+ shader.uniforms.grove={value:gardenTexture()}
+ shader.fragmentShader='uniform sampler2D grove;\n'+shader.fragmentShader
+ }
  shader.vertexShader='varying vec3 roomPos;\n'+shader.vertexShader.replace('#include <project_vertex>','#include <project_vertex>\n roomPos=(modelMatrix*vec4(transformed,1.)).xyz;')
  shader.fragmentShader='varying vec3 roomPos;\n'+shader.fragmentShader.replace('#include <opaque_fragment>',`
  float h=mod(roomPos.y+60.,2950.);
@@ -1024,17 +1050,51 @@ function roomLight(shader){
  ${hq?`
  if(roomPos.x<3700.&&roomPos.z<5435.&&roomPos.y<2860.){
   vec3 P=roomPos;
+  ${summer?`
+  vec3 ray=normalize(P-cameraPosition);
+  if(P.x < -480. && P.x > -501. && P.y>900. && P.z>588. && P.z<4790. && wn.x>.99){
+   vec3 outside=P+ray*(4800./max(.16,-ray.x));
+   vec2 st=vec2(.5-(outside.z-2650.)/14500.,.39+(outside.y-1550.)/5880.);
+   outgoingLight=texture2D(grove,st).rgb*1.52+vec3(.085,.084,.079);
+  }
+  if(P.y>899.&&P.y<930.&&wn.y>.97&&roughnessFactor<.53&&ray.x<-.02){
+   vec3 reflected=reflect(ray,vec3(0.,1.,0.));
+   vec3 hit=P+reflected*((-490.-P.x)/reflected.x);
+   float mid=hit.z<2650.?1333.:4079.;
+   float z=abs(hit.z-mid);
+   float mask=(1.-smoothstep(635.,711.,z))*smoothstep(8.,39.,z)
+        *smoothstep(921.,985.,hit.y)*(1.-smoothstep(2280.,2350.,hit.y));
+   vec3 garden=hit+reflected*(4800./max(.16,-reflected.x));
+   vec2 uv=vec2(.5-(garden.z-2650.)/14500.,.39+(garden.y-1550.)/5880.);
+   vec3 tint=texture2D(grove,uv,roughnessFactor*7.).rgb;
+   float gloss=clamp(.65-roughnessFactor,0.,1.);
+   float frameShade=(1.-smoothstep(10.,34.,z))*(1.-smoothstep(2260.,2390.,hit.y))*smoothstep(920.,1000.,hit.y);
+   outgoingLight*=.79-.38*gloss*frameShade;
+   outgoingLight=mix(outgoingLight,tint*1.95+.54,mask*gloss*(.76+.76*pow(1.-abs(ray.y),2.)));
+  }
+  if(P.x>55. && P.y<2800.){
+   vec2 projected=vec2(P.z+.34*P.x,P.y+.5*P.x);
+   float leaves=texture2D(grove,vec2(.51,.68)+projected/13500.,2.2).g;
+   outgoingLight*=.86+.15*smoothstep(.04,.44,leaves);
+  }
+  float glow=dot(outgoingLight,vec3(.21,.72,.07));
+  if(glow>.6)outgoingLight*=(.6+.4*(1.-exp(-2.5*(glow-.6))))/glow;
+  `:''}
   float dz=max(0.,P.z-69.);
   float under=max(0.,1550.-P.y);
   float strip=smoothstep(0.,180.,P.x)*(1.-smoothstep(${opt('fridge')===1?'2550.,2750.':'2310.,2500.'},P.x));
   strip*=smoothstep(890.,940.,P.y)*(1.-smoothstep(1540.,1555.,P.y));
   float pool=(1.-smoothstep(440.,850.,P.z))*exp(-under*.003-dz*.0033)*(wn.z+.38)+wn.y*.12*exp(-abs(P.z-350.)*.003);
-  outgoingLight+=strip*pool*diffuseColor.rgb*vec3(.69,.46,.24);
+  outgoingLight+=strip*pool*diffuseColor.rgb*vec3(.50,.34,.19);
   
+  if(P.y<5.){
+   vec2 d=max(abs(P.xz-vec2(2942.,2295.))-vec2(702.,375.),vec2(0.));
+   outgoingLight*=1.-.18*exp(-length(d)/290.);
+  }
   float toe=max(0.,min(P.x-590.,P.z-590.));
   if(P.y<5.){
    outgoingLight*=.44+.56*smoothstep(0.,235.,toe);
-   outgoingLight+=vec3(.48,.25,.085)*exp(-abs(P.z-640.)*.009);
+   outgoingLight+=vec3(.48,.25,.085)*max(exp(-abs(P.z-640.)*.009),exp(-abs(P.x-610.)*.009)*(1.-smoothstep(2120.,2280.,P.z)));
   }
   outgoingLight*=1.-.26*wn.z*(1.-smoothstep(0.,110.,abs(P.y-1545.)))*(1.-smoothstep(80.,415.,P.z));
  }`:''}
