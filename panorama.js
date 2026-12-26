@@ -5,8 +5,6 @@ const views=[
  ['Стол',2.01,-.21],
  ['Вечер',.395,-.16]
 ]
-// Face order in the 3 × 2 atlas. CSS has a downward Y axis.
-const faces=['rotateY(0deg)','rotateY(-90deg)','rotateY(180deg)','rotateY(90deg)','rotateX(-90deg)','rotateX(90deg)']
 const css=`
 body.pano{margin:0;overflow:hidden;background:#27221d;color:#fffaf0;font:500 14px/1.35 system-ui,sans-serif;
  user-select:none;-webkit-user-select:none;--edge:clamp(16px,2.4vw,36px);--veil:rgba(31,29,25,.75)}
@@ -14,9 +12,7 @@ body.pano{margin:0;overflow:hidden;background:#27221d;color:#fffaf0;font:500 14p
 #panoView,#panoOverlay{position:fixed;inset:0;overflow:hidden}
 #panoView{cursor:grab;touch-action:none;overscroll-behavior:none;outline:none}
 #panoView:active{cursor:grabbing}
-#panoCube{position:absolute;top:50%;left:50%;width:0;height:0;transform-style:preserve-3d;will-change:transform}
-#panoCube canvas{position:absolute;left:var(--offset);top:var(--offset);width:var(--side);height:var(--side);
- background-image:var(--atlas);background-size:300% 200%;background-repeat:no-repeat;backface-visibility:hidden}
+#panoCube{display:block;width:100%;height:100%}
 #panoOverlay{pointer-events:none;display:flex;flex-direction:column;justify-content:space-between;
  padding:max(var(--edge),env(safe-area-inset-top)) max(var(--edge),env(safe-area-inset-right)) max(var(--edge),env(safe-area-inset-bottom)) max(var(--edge),env(safe-area-inset-left));
  background:linear-gradient(180deg,#1b141045,transparent 125px),linear-gradient(0deg,#18120e9c,transparent 155px)}
@@ -69,7 +65,7 @@ export function panorama(){
  document.body.innerHTML=`
  <style>${css}</style>
  <div id="panoView" tabindex="0" role="region" aria-label="Обзор панорамы. Вращай мышью, пальцем или стрелками. Масштаб меняется колёсиком, жестом или кнопками.">
-  <div id="panoCube" aria-hidden="true">${faces.map((turn,i)=>`<canvas style="transform:${turn} translateZ(var(--depth));background-position:${i%3*50}% ${i<3?0:100}%"></canvas>`).join('')}</div>
+  <canvas id="panoCube" aria-hidden="true"></canvas>
  </div>
  <div id="panoOverlay">
   <div class="pano-top">
@@ -92,24 +88,75 @@ export function panorama(){
  const stage=id('panoView'),cube=id('panoCube'),message=id('panoMessage')
  const buttons=[...document.querySelectorAll('[data-pano]')]
  let yaw=0,pitch=0,zoom=1,focal=1,selected=-1,requested=-1
- function pose(){
+ // Map camera rays to the 3 × 2 atlas in a single canvas. This works even
+ // when the browser drops CSS 3D faces during software compositing.
+ const ctx=cube.getContext('2d',{alpha:false})
+ let pixels=null,side=0,frame=null,redraw=0,settle=0
+ function paint(moving){
+  if(!pixels)return
+  const w=stage.clientWidth,h=stage.clientHeight
+  if(!w||!h)return
+  const scale=Math.min(devicePixelRatio||1,Math.sqrt((moving?430000:2440000)/(w*h)))
+  const nx=Math.max(1,Math.round(w*scale)),ny=Math.max(1,Math.round(h*scale))
+  if(!frame||cube.width!==nx||cube.height!==ny){
+   cube.width=nx;cube.height=ny
+   frame=ctx.createImageData(nx,ny)
+  }
+  const cy=Math.cos(yaw),sy=Math.sin(yaw),cp=Math.cos(pitch),sp=Math.sin(pitch)
+  const dx=w/nx*cy,dz=w/nx*sy,x0=.5-.5*nx
+  const out=frame.data,source=pixels,row=side*12,mid=(side-1)*.5
+  let k=0
+  for(let j=0;j<ny;j++){
+   const up=h*(.5-(j+.5)/ny),y=up*cp+focal*sp,forward=focal*cp-up*sp,ay=Math.abs(y)
+   let x=x0*dx-forward*sy,z=x0*dz+forward*cy
+   for(let i=0;i<nx;i++,x+=dx,z+=dz){
+    const ax=Math.abs(x),az=Math.abs(z)
+    let u,v,dist,col,band
+    if(az>=ax&&az>=ay){
+     u=z>=0?x:-x;v=-y;dist=az;col=z>=0?0:2;band=0
+    }else if(ax>=ay){
+     u=x>=0?-z:z;v=-y;dist=ax;col=x>=0?1:0;band=x>=0?0:1
+    }else{
+     u=x;v=y>=0?z:-z;dist=ay;col=y>=0?1:2;band=1
+    }
+    const m=side*.5/dist
+    const a=Math.min(side-1.00001,Math.max(0,mid+u*m))
+    const b=Math.min(side-1.00001,Math.max(0,mid+v*m))
+    const ix=a|0,iy=b|0,p=(iy+band*side)*row+(ix+col*side)*4
+    const lr=a-ix,tb=b-iy
+    const tl=(1-lr)*(1-tb),tr=lr*(1-tb),bl=(1-lr)*tb,br=lr*tb
+    for(let c=0;c<3;c++){
+     const n=p+c
+     out[k++]=source[n]*tl+source[n+4]*tr+source[n+row]*bl+source[n+row+4]*br
+    }
+    out[k++]=255
+   }
+  }
+  ctx.putImageData(frame,0,0)
+ }
+ function pose(moving=true){
   pitch=clamp(pitch,-Math.PI/2,Math.PI/2)
   yaw%=Math.PI*2
-  // Place the eye at the CSS perspective origin, then invert the YXZ camera.
-  cube.style.transform=`translateZ(${focal}px) rotateX(${pitch}rad) rotateY(${-yaw}rad)`
+  if(!pixels)return
+  clearTimeout(settle)
+  if(!moving){
+   cancelAnimationFrame(redraw);redraw=0;paint(false)
+   return
+  }
+  if(!redraw)redraw=requestAnimationFrame(()=>{redraw=0;paint(true)})
+  settle=setTimeout(()=>pose(false),110)
  }
- function resize(){
+ function resize(moving=true){
   const {clientWidth:w,clientHeight:h}=stage
   const fov=w<h?77:56
   focal=Math.max(1,.5*h/Math.tan(fov*Math.PI/360))*zoom
-  stage.style.perspective=focal+'px'
-  pose()
+  pose(moving)
  }
  function scale(factor){zoom=clamp(zoom*factor,.68,2.6);resize()}
  function reset(){
   if(selected<0)return
   yaw=views[selected][1];pitch=views[selected][2];zoom=1
-  resize()
+  resize(false)
  }
  window.addEventListener('resize',resize)
  if(window.ResizeObserver)new ResizeObserver(resize).observe(stage)
@@ -135,20 +182,15 @@ export function panorama(){
   try{
    await img.decode()
    if(requested!==i)return
-   const side=img.naturalWidth/3
-   if(side*2!==img.naturalHeight)throw Error('Invalid panorama atlas')
-   cube.style.setProperty('--side',side+'px')
-   cube.style.setProperty('--offset',-side/2+'px')
-   // Subpixel overlap prevents hairline cracks between adjacent faces.
-   cube.style.setProperty('--depth',(-side/2+.6)+'px')
-   // Slice once so bilinear filtering cannot sample pixels from unrelated edges.
-   // CSS does every camera move, no per-frame pixel work.
-   Array.from(cube.children).forEach((face,n)=>{
-    if(face.width!==side||face.height!==side)face.width=face.height=side
-    const ctx=face.getContext('2d',{alpha:false})
-    if(ctx)ctx.drawImage(img,n%3*side,n<3?0:side,side,side,0,0,side,side)
-    else cube.style.setProperty('--atlas',`url("${img.src}")`)
-   })
+   const n=img.naturalWidth/3
+   if(n*2!==img.naturalHeight||!Number.isInteger(n))throw Error('Invalid panorama atlas')
+   const source=document.createElement('canvas')
+   source.width=img.naturalWidth;source.height=img.naturalHeight
+   const read=source.getContext('2d',{alpha:false,willReadFrequently:true})
+   read.drawImage(img,0,0)
+   pixels=read.getImageData(0,0,source.width,source.height).data
+   side=n
+   source.width=source.height=0
    selected=i;reset();message.hidden=true
    views.forEach((_,n)=>load(n))
   }catch{

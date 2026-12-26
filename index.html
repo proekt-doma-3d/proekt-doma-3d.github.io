@@ -53,7 +53,7 @@ function accelerated(){
  }catch{return false}
 }
 if(direct&&(params.has('panorama')||!accelerated())){
- const {panorama}=await import('./panorama.js?v=26')
+ const {panorama}=await import('./panorama.js?v=27')
  panorama()
 }else{
  await import('./app.js?v=25')
